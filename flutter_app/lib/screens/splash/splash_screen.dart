@@ -26,7 +26,6 @@ class _SplashScreenState extends State<SplashScreen>
   late final Animation<Offset> _titleSlide;
   late final Animation<double> _taglineFade;
   late final Animation<Offset> _taglineSlide;
-  late final Animation<double> _exitFade;
 
   bool _navigated = false;
 
@@ -48,17 +47,17 @@ class _SplashScreenState extends State<SplashScreen>
       duration: const Duration(milliseconds: 1700),
     );
 
-    // 1. Icon entrance: Smooth scale (0.8 -> 1.0) with easeOutCubic
-    _iconScale = Tween<double>(begin: 0.80, end: 1.0).animate(
+    // 1. Icon entrance: Smooth scale (0.85 -> 1.0) immediately visible from frame 1
+    _iconScale = Tween<double>(begin: 0.85, end: 1.0).animate(
       CurvedAnimation(
         parent: _controller,
         curve: const Interval(0.0, 0.50, curve: Curves.easeOutCubic),
       ),
     );
-    _iconFade = Tween<double>(begin: 0.0, end: 1.0).animate(
+    _iconFade = Tween<double>(begin: 0.25, end: 1.0).animate(
       CurvedAnimation(
         parent: _controller,
-        curve: const Interval(0.0, 0.40, curve: Curves.easeOut),
+        curve: const Interval(0.0, 0.35, curve: Curves.easeOut),
       ),
     );
 
@@ -118,14 +117,6 @@ class _SplashScreenState extends State<SplashScreen>
       CurvedAnimation(
         parent: _controller,
         curve: const Interval(0.55, 0.88, curve: Curves.easeOutCubic),
-      ),
-    );
-
-    // 5. Exit fade
-    _exitFade = Tween<double>(begin: 1.0, end: 0.0).animate(
-      CurvedAnimation(
-        parent: _controller,
-        curve: const Interval(0.92, 1.0, curve: Curves.easeIn),
       ),
     );
 
@@ -194,9 +185,7 @@ class _SplashScreenState extends State<SplashScreen>
       body: AnimatedBuilder(
         animation: _controller,
         builder: (context, child) {
-          return Opacity(
-            opacity: _exitFade.value,
-            child: Stack(
+          return Stack(
               alignment: Alignment.center,
               children: [
                 // Soft expanding radial glow behind the icon
@@ -355,8 +344,7 @@ class _SplashScreenState extends State<SplashScreen>
                   ),
                 ),
               ],
-            ),
-          );
+            );
         },
       ),
     );

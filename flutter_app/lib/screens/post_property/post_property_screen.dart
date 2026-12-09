@@ -10,7 +10,6 @@ import '../../core/network/api_client.dart';
 import '../../core/services/upload_service.dart';
 import '../../core/widgets/app_network_image.dart';
 import '../../models/project_model.dart';
-import '../../providers/auth_provider.dart';
 import '../../providers/property_provider.dart';
 import '../account/my_properties_screen.dart';
 
@@ -122,7 +121,7 @@ class _PostPropertyScreenState extends State<PostPropertyScreen> {
   String _selectedProjectId = '';
 
   // Step 1: Role & Basic Information
-  final _titleController = TextEditingController(text: '3 BHK Luxury Apartment');
+  final _titleController = TextEditingController();
   String _transactionType = 'BUY'; // 'BUY' | 'RENT' | 'LAND' | 'OTHER'
   String _customTransactionLabel = '';
   String _purpose = 'BUY'; // 'BUY' | 'RENT' | 'OTHER'
@@ -138,63 +137,54 @@ class _PostPropertyScreenState extends State<PostPropertyScreen> {
   final _surveyNumberController = TextEditingController();
   String _condition = 'Ready to Move'; // 'Ready to Move' | 'Under Construction' | 'New Launch' | 'Resale'
   String _ownershipType = 'Freehold'; // 'Freehold' | 'Leasehold' | 'Co-operative Society' | 'Power of Attorney'
-  final _descController = TextEditingController(
-    text: 'Spacious well-ventilated apartment with premium fittings, panoramic city views, 24-hr water supply, and dedicated covered car parking in prime Nagpur.',
-  );
-  final _propertyUspController = TextEditingController(text: 'Prime location, Vastu compliant, Near Metro');
+  final _descController = TextEditingController();
+  final _propertyUspController = TextEditingController();
 
   // Step 2: Pricing & Financials
-  final _priceController = TextEditingController(text: '7500000');
+  final _priceController = TextEditingController();
   bool _priceNegotiable = false;
   final _pricePerSqFtController = TextEditingController();
-  final _bookingAmountController = TextEditingController(text: '100000');
-  final _maintenanceChargesController = TextEditingController(text: '2000');
+  final _bookingAmountController = TextEditingController();
+  final _maintenanceChargesController = TextEditingController();
   String _maintenanceFrequency = 'Monthly'; // 'Monthly' | 'Quarterly' | 'Yearly' | 'One Time'
-  final _securityDepositController = TextEditingController(text: '0');
+  final _securityDepositController = TextEditingController();
   String _brokerage = 'Zero Brokerage'; // 'Zero Brokerage' | '1 Month Rent' | '15 Days Rent' | '1% of Value' | '2% of Value' | 'Negotiable'
   bool _loanAvailable = true;
 
   // Step 3: Specifications & Layout
-  final _areaController = TextEditingController(text: '1450'); // Super built-up
-  final _carpetAreaController = TextEditingController(text: '1150');
-  final _builtUpAreaController = TextEditingController(text: '1300');
-  final _plotAreaController = TextEditingController(text: '0');
-  final _roadWidthController = TextEditingController(text: '30');
-  int _bedrooms = 3;
-  int _bathrooms = 3;
-  int _balconies = 2;
-  int _floor = 4;
-  int _totalFloors = 10;
-  String _furnishing = 'SEMI_FURNISHED'; // 'UNFURNISHED' | 'SEMI_FURNISHED' | 'FURNISHED'
+  final _areaController = TextEditingController(); // Super built-up
+  final _carpetAreaController = TextEditingController();
+  final _builtUpAreaController = TextEditingController();
+  final _plotAreaController = TextEditingController();
+  final _roadWidthController = TextEditingController();
+  int? _bedrooms;
+  int? _bathrooms;
+  int? _balconies;
+  int? _floor;
+  int? _totalFloors;
+  String _furnishing = 'UNFURNISHED'; // 'UNFURNISHED' | 'SEMI_FURNISHED' | 'FURNISHED'
   String _possessionStatus = 'READY_TO_MOVE'; // 'READY_TO_MOVE' | 'UNDER_CONSTRUCTION'
   String _propertyAge = '0-1 year'; // 'Under Construction' | '0-1 year' | '1-5 years' | '5-10 years' | '10+ years'
   String _facing = 'EAST'; // 'EAST' | 'NORTH' | 'NORTH_EAST' | 'WEST' | 'SOUTH' | 'SOUTH_EAST' | 'SOUTH_WEST' | 'NORTH_WEST'
   // Commercial-specific
-  final _cabinsController = TextEditingController(text: '0');
-  final _workstationsController = TextEditingController(text: '0');
-  final _conferenceRoomsController = TextEditingController(text: '0');
+  final _cabinsController = TextEditingController();
+  final _workstationsController = TextEditingController();
+  final _conferenceRoomsController = TextEditingController();
 
   // Step 4: Location & Legal Approvals
-  String _localityName = 'Dharampeth';
-  final _subLocalityController = TextEditingController(text: 'Shivaji Nagar');
-  final _addressController = TextEditingController(text: 'Near Coffee House, West High Court Road');
-  final _landmarkController = TextEditingController(text: 'Opposite Children Park');
-  final _pincodeController = TextEditingController(text: '440010');
-  String _reraRegistered = 'Yes'; // 'Yes' | 'No'
+  String _localityName = '';
+  final _subLocalityController = TextEditingController();
+  final _addressController = TextEditingController();
+  final _landmarkController = TextEditingController();
+  final _pincodeController = TextEditingController();
+  String _reraRegistered = 'No'; // 'Yes' | 'No'
   final _reraController = TextEditingController();
   String _approvedBy = 'NMC (Nagpur Municipal Corporation)'; // 'NMC (Nagpur Municipal Corporation)' | 'NIT (Nagpur Improvement Trust)' | 'NMRDA' | 'Gram Panchayat'
-  final _bankLoanApprovedByController = TextEditingController(text: 'SBI, HDFC, ICICI, Axis Bank');
+  final _bankLoanApprovedByController = TextEditingController();
 
   // Step 5: Amenities & Media
-  final List<String> _amenities = [
-    '24/7 Water Supply',
-    'Power Backup',
-    'Lift / Elevator',
-    'Reserved Car Parking',
-    'Security Personnel',
-    'CCTV Surveillance',
-  ];
-  final List<String> _suitableFor = ['Families', 'Working Professionals'];
+  final List<String> _amenities = [];
+  final List<String> _suitableFor = [];
   final List<String> _photos = [];
   String _floorPlanUrl = '';
   final _videoUrlController = TextEditingController();
@@ -234,27 +224,6 @@ class _PostPropertyScreenState extends State<PostPropertyScreen> {
   void initState() {
     super.initState();
     _fetchProjects();
-    _autoCalculatePricePerSqFt();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _initUserContact();
-    });
-  }
-
-  void _initUserContact() {
-    final auth = Provider.of<AuthProvider>(context, listen: false);
-    final user = auth.user;
-    if (user != null) {
-      if (_sellerNameController.text.isEmpty && user.name.isNotEmpty) {
-        _sellerNameController.text = user.name;
-      }
-      if (_sellerPhoneController.text.isEmpty && user.phone.isNotEmpty) {
-        _sellerPhoneController.text = user.phone;
-        _sellerWhatsappController.text = user.phone;
-      }
-      if (_sellerEmailController.text.isEmpty && user.email != null && user.email!.isNotEmpty) {
-        _sellerEmailController.text = user.email!;
-      }
-    }
   }
 
   Future<void> _fetchProjects() async {
@@ -593,34 +562,42 @@ class _PostPropertyScreenState extends State<PostPropertyScreen> {
   bool _validateStep(int step) {
     setState(() => _error = '');
     if (step == 1) {
-      if (_titleController.text.trim().isEmpty) {
-        setState(() => _error = 'Please enter a property title.');
+      if (_titleController.text.trim().length < 2) {
+        setState(() => _error = 'Please enter a property title (at least 2 characters).');
         return false;
       }
-      if (_descController.text.trim().isEmpty) {
-        setState(() => _error = 'Please enter a property description.');
+      if (_descController.text.trim().length < 2) {
+        setState(() => _error = 'Please enter a property description (at least 2 characters).');
         return false;
       }
     } else if (step == 2) {
-      final price = num.tryParse(_priceController.text);
+      final price = num.tryParse(_priceController.text.trim());
       if (price == null || price <= 0) {
-        setState(() => _error = 'Please enter a valid price in INR.');
+        setState(() => _error = 'Please enter a valid expected price in INR.');
         return false;
       }
     } else if (step == 3) {
-      final area = num.tryParse(_areaController.text);
+      final area = num.tryParse(_areaController.text.trim());
       if (area == null || area <= 0) {
-        setState(() => _error = 'Please enter super built-up area in Sq.Ft.');
+        setState(() => _error = 'Please enter area in Sq.Ft (must be greater than 0).');
         return false;
       }
     } else if (step == 4) {
+      if (_localityName.trim().isEmpty) {
+        setState(() => _error = 'Please select a Nagpur locality.');
+        return false;
+      }
       if (_addressController.text.trim().isEmpty) {
-        setState(() => _error = 'Please enter street address / landmark.');
+        setState(() => _error = 'Please enter full street address.');
         return false;
       }
       final pin = _pincodeController.text.trim();
-      if (pin.isEmpty || pin.length != 6) {
+      if (pin.length != 6 || int.tryParse(pin) == null) {
         setState(() => _error = 'Please enter a valid 6-digit Nagpur pincode.');
+        return false;
+      }
+      if (_reraRegistered == 'Yes' && _reraController.text.trim().isEmpty) {
+        setState(() => _error = 'Please enter MahaRERA registration number.');
         return false;
       }
     } else if (step == 5) {
@@ -632,6 +609,15 @@ class _PostPropertyScreenState extends State<PostPropertyScreen> {
       }
       if (missingDocs.isNotEmpty) {
         setState(() => _error = 'Mandatory documents required: ${missingDocs.join(', ')}');
+        return false;
+      }
+      if (_sellerNameController.text.trim().isEmpty) {
+        setState(() => _error = 'Please enter contact person name.');
+        return false;
+      }
+      final phone = _sellerPhoneController.text.trim().replaceAll(RegExp(r'\s+'), '');
+      if (phone.isEmpty || !RegExp(r'^(\+91\-?)?[6789]\d{9}$').hasMatch(phone)) {
+        setState(() => _error = 'Please enter a valid 10-digit Indian calling mobile number.');
         return false;
       }
     }
@@ -702,31 +688,31 @@ class _PostPropertyScreenState extends State<PostPropertyScreen> {
       },
       'condition': _condition,
       'ownershipType': _ownershipType,
-      'project': _selectedProjectId.isNotEmpty ? _selectedProjectId : null,
+      if (_selectedProjectId.isNotEmpty) 'project': _selectedProjectId,
       'description': cleanDescription,
       'propertyUsp': _propertyUspController.text.trim(),
       'suitableFor': _suitableFor,
-      'price': num.tryParse(_priceController.text) ?? 0,
+      'price': num.tryParse(_priceController.text.trim()) ?? 0,
       'priceUnit': _purpose == 'RENT' ? 'Per Month' : 'Total',
       'priceNegotiable': _priceNegotiable,
-      'pricePerSqFt': num.tryParse(_pricePerSqFtController.text) ?? 0,
-      'bookingAmount': num.tryParse(_bookingAmountController.text) ?? 0,
-      'maintenanceCharges': num.tryParse(_maintenanceChargesController.text) ?? 0,
+      'pricePerSqFt': num.tryParse(_pricePerSqFtController.text.trim()) ?? 0,
+      'bookingAmount': num.tryParse(_bookingAmountController.text.trim()) ?? 0,
+      'maintenanceCharges': num.tryParse(_maintenanceChargesController.text.trim()) ?? 0,
       'maintenanceFrequency': _maintenanceFrequency,
-      'securityDeposit': num.tryParse(_securityDepositController.text) ?? 0,
+      'securityDeposit': num.tryParse(_securityDepositController.text.trim()) ?? 0,
       'brokerage': _brokerage,
       'loanAvailable': _loanAvailable,
-      'areaSqFt': num.tryParse(_areaController.text) ?? 0,
-      'carpetAreaSqFt': num.tryParse(_carpetAreaController.text) ?? 0,
-      'builtUpAreaSqFt': num.tryParse(_builtUpAreaController.text) ?? 0,
-      'plotAreaSqFt': num.tryParse(_plotAreaController.text) ?? 0,
-      'roadWidthFt': num.tryParse(_roadWidthController.text) ?? 30,
+      'areaSqFt': num.tryParse(_areaController.text.trim()) ?? 0,
+      'carpetAreaSqFt': num.tryParse(_carpetAreaController.text.trim()) ?? 0,
+      'builtUpAreaSqFt': num.tryParse(_builtUpAreaController.text.trim()) ?? 0,
+      'plotAreaSqFt': num.tryParse(_plotAreaController.text.trim()) ?? 0,
+      'roadWidthFt': num.tryParse(_roadWidthController.text.trim()) ?? 0,
       'areaUnit': 'Sq.Ft',
-      'bedrooms': isLandMode ? 0 : _bedrooms,
-      'bathrooms': _bathrooms,
-      'balconies': _balconies,
-      'floor': _floor,
-      'totalFloors': _totalFloors,
+      'bedrooms': isLandMode ? 0 : (_bedrooms ?? 0),
+      'bathrooms': isLandMode ? 0 : (_bathrooms ?? 0),
+      'balconies': isLandMode ? 0 : (_balconies ?? 0),
+      'floor': _floor ?? 0,
+      'totalFloors': _totalFloors ?? 1,
       'furnishing': _furnishing,
       'possessionStatus': _possessionStatus,
       'propertyAge': _propertyAge,
@@ -1978,9 +1964,10 @@ class _PostPropertyScreenState extends State<PostPropertyScreen> {
                     DropdownButtonFormField<int>(
                       value: _bedrooms,
                       isExpanded: true,
+                      hint: const Text('Select', style: TextStyle(fontSize: 12)),
                       decoration: _inputDecoration(''),
                       items: [0, 1, 2, 3, 4, 5, 6].map((b) => DropdownMenuItem(value: b, child: Text('$b BHK'))).toList(),
-                      onChanged: (v) => setState(() => _bedrooms = v ?? 3),
+                      onChanged: (v) => setState(() => _bedrooms = v),
                     ),
                   ],
                 ),
@@ -1995,9 +1982,10 @@ class _PostPropertyScreenState extends State<PostPropertyScreen> {
                     DropdownButtonFormField<int>(
                       value: _bathrooms,
                       isExpanded: true,
+                      hint: const Text('Select', style: TextStyle(fontSize: 12)),
                       decoration: _inputDecoration(''),
                       items: [0, 1, 2, 3, 4, 5].map((b) => DropdownMenuItem(value: b, child: Text('$b Baths'))).toList(),
-                      onChanged: (v) => setState(() => _bathrooms = v ?? 3),
+                      onChanged: (v) => setState(() => _bathrooms = v),
                     ),
                   ],
                 ),
@@ -2012,9 +2000,10 @@ class _PostPropertyScreenState extends State<PostPropertyScreen> {
                     DropdownButtonFormField<int>(
                       value: _balconies,
                       isExpanded: true,
+                      hint: const Text('Select', style: TextStyle(fontSize: 12)),
                       decoration: _inputDecoration(''),
                       items: [0, 1, 2, 3, 4, 5].map((b) => DropdownMenuItem(value: b, child: Text('$b Balc.'))).toList(),
-                      onChanged: (v) => setState(() => _balconies = v ?? 2),
+                      onChanged: (v) => setState(() => _balconies = v),
                     ),
                   ],
                 ),
@@ -2035,12 +2024,13 @@ class _PostPropertyScreenState extends State<PostPropertyScreen> {
                     DropdownButtonFormField<int>(
                       value: _floor,
                       isExpanded: true,
+                      hint: const Text('Select Floor', style: TextStyle(fontSize: 12)),
                       decoration: _inputDecoration(''),
                       items: List.generate(41, (i) => i).map((f) => DropdownMenuItem(
                         value: f,
                         child: Text(f == 0 ? 'Ground (0)' : 'Floor $f'),
                       )).toList(),
-                      onChanged: (v) => setState(() => _floor = v ?? 4),
+                      onChanged: (v) => setState(() => _floor = v),
                     ),
                   ],
                 ),
@@ -2055,12 +2045,13 @@ class _PostPropertyScreenState extends State<PostPropertyScreen> {
                     DropdownButtonFormField<int>(
                       value: _totalFloors,
                       isExpanded: true,
+                      hint: const Text('Select Total', style: TextStyle(fontSize: 12)),
                       decoration: _inputDecoration(''),
                       items: List.generate(50, (i) => i + 1).map((f) => DropdownMenuItem(
                         value: f,
                         child: Text('$f Floors'),
                       )).toList(),
-                      onChanged: (v) => setState(() => _totalFloors = v ?? 10),
+                      onChanged: (v) => setState(() => _totalFloors = v),
                     ),
                   ],
                 ),
@@ -2254,13 +2245,15 @@ class _PostPropertyScreenState extends State<PostPropertyScreen> {
             value: _localityName,
             isExpanded: true,
             decoration: _inputDecoration('Select Locality'),
-            items: _nagpurLocalities
-                .map((loc) => DropdownMenuItem(
-                      value: loc,
-                      child: Text(loc, overflow: TextOverflow.ellipsis),
-                    ))
-                .toList(),
-            onChanged: (v) => setState(() => _localityName = v ?? 'Dharampeth'),
+            items: [
+              const DropdownMenuItem(value: '', child: Text('Select Nagpur Locality')),
+              ..._nagpurLocalities
+                  .map((loc) => DropdownMenuItem(
+                        value: loc,
+                        child: Text(loc, overflow: TextOverflow.ellipsis),
+                      )),
+            ],
+            onChanged: (v) => setState(() => _localityName = v ?? ''),
           ),
           const SizedBox(height: 16),
 
@@ -3197,7 +3190,11 @@ class _PostPropertyScreenState extends State<PostPropertyScreen> {
                   borderRadius: BorderRadius.circular(6),
                 ),
                 child: Text(
-                  _purpose == 'BUY' ? 'For Sale' : 'For Rent',
+                  _transactionType == 'OTHER' && _customTransactionLabel.isNotEmpty
+                      ? _customTransactionLabel
+                      : (_transactionType == 'LAND'
+                          ? 'Land / Plot'
+                          : (_purpose == 'RENT' ? 'For Rent' : 'For Sale')),
                   style: GoogleFonts.inter(fontSize: 11, fontWeight: FontWeight.bold, color: AppColors.primaryGreen),
                 ),
               ),
@@ -3225,26 +3222,31 @@ class _PostPropertyScreenState extends State<PostPropertyScreen> {
             '${_formatIndianPrice(priceVal)} ${_purpose == "RENT" ? "/month" : ""} ${_priceNegotiable ? "(Negotiable)" : ""}',
             isHighlight: true,
           ),
-          _buildReviewRow('Rate per Sq.Ft', '₹ ${_pricePerSqFtController.text.trim()} / Sq.Ft'),
+          if (_pricePerSqFtController.text.trim().isNotEmpty)
+            _buildReviewRow('Rate per Sq.Ft', '₹ ${_pricePerSqFtController.text.trim()} / Sq.Ft'),
           _buildReviewRow('Super Built-up Area', '${_areaController.text.trim()} Sq.Ft'),
           if (_carpetAreaController.text.isNotEmpty)
             _buildReviewRow('Carpet Area', '${_carpetAreaController.text.trim()} Sq.Ft'),
           _buildReviewRow(
             'Transaction & Category',
             _transactionType == 'LAND'
-                ? 'LAND • $_landCategory Land ($_subtype)'
-                : '$_transactionType • $_category • $_subtype',
+                ? 'LAND • $_landCategory Land (${_subtype == "OTHER" && _customSubtypeLabel.isNotEmpty ? _customSubtypeLabel : _subtype})'
+                : '${_transactionType == "OTHER" && _customTransactionLabel.isNotEmpty ? _customTransactionLabel : _transactionType} • ${_category == "OTHER" && _customCategoryLabel.isNotEmpty ? _customCategoryLabel : _category} • ${_subtype == "OTHER" && _customSubtypeLabel.isNotEmpty ? _customSubtypeLabel : _subtype}',
           ),
           _buildReviewRow(
             'Ownership Source',
             _propertySource == 'COMPANY_OWNED' ? 'Company-Owned Property' : 'External Source Property',
           ),
           if (_transactionType != 'LAND' && _category != 'LAND')
-            _buildReviewRow('Configuration', '$_bedrooms BHK • $_bathrooms Baths • $_balconies Balconies')
+            _buildReviewRow(
+              'Configuration',
+              '${_bedrooms ?? 0} BHK • ${_bathrooms ?? 0} Baths • ${_balconies ?? 0} Balconies',
+            )
           else
             _buildReviewRow('Land Area', '${_areaController.text.trim()} Sq.Ft (BHK N/A)'),
           _buildReviewRow('Mandatory Documents', 'Tax Receipt, Electricity Bill & Survey Card Attached (3/3)'),
-          _buildReviewRow('Floor Level', 'Floor $_floor of $_totalFloors'),
+          if (_floor != null || _totalFloors != null)
+            _buildReviewRow('Floor Level', 'Floor ${_floor ?? 0} of ${_totalFloors ?? 1}'),
           _buildReviewRow('Furnishing', _furnishing),
           _buildReviewRow('Possession Status', _possessionStatus == 'READY_TO_MOVE' ? 'Ready to Move' : 'Under Construction'),
           _buildReviewRow('Facing Direction', _facing),
