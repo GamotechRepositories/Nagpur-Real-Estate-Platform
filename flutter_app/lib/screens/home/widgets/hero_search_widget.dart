@@ -69,6 +69,7 @@ class _HeroSearchWidgetState extends State<HeroSearchWidget> {
       locality: _locality == 'All Localities' ? '' : _locality,
       category: _category,
       propertyType: _propertyType,
+      customField: '',
       budget: _budget,
       bedrooms: isLand ? '' : _bedrooms,
       areaRange: isLand ? _areaRange : '',
@@ -83,7 +84,8 @@ class _HeroSearchWidgetState extends State<HeroSearchWidget> {
   @override
   Widget build(BuildContext context) {
     final propProv = Provider.of<PropertyProvider>(context);
-    final activeTab = propProv.activeTab;
+    final tabs = propProv.transactionTabs;
+    final activeTab = tabs.contains(propProv.activeTab) ? propProv.activeTab : tabs.first;
     if (_lastSyncedTab != activeTab) {
       _lastSyncedTab = activeTab;
       _category = '';
@@ -94,13 +96,26 @@ class _HeroSearchWidgetState extends State<HeroSearchWidget> {
     }
 
     final isLand = activeTab == 'Land';
-    final categories = ZameenFormats.categoriesForTab(activeTab);
-    final safeCategory = categories.any((c) => c.value == _category) ? _category : '';
-    final types = ZameenFormats.propertyTypesForFilter(activeTab, safeCategory);
-    final safeType = types.any((t) => t.value == _propertyType) ? _propertyType : '';
+    final categories = ZameenFormats.categoriesForTab(
+      activeTab,
+      scopedOptions: propProv.scopedFilterOptions,
+    );
+    final safeCategory = categories.any((c) => c.value == _category)
+        ? _category
+        : categories.first.value;
+    final types = ZameenFormats.propertyTypesForFilter(
+      activeTab,
+      safeCategory,
+      scopedOptions: propProv.scopedFilterOptions,
+    );
+    final safeType = types.any((t) => t.value == _propertyType)
+        ? _propertyType
+        : types.first.value;
     final budgets = ZameenFormats.budgetOptionsForTab(activeTab);
-    final safeBudget = budgets.any((b) => b.value == _budget) ? _budget : '';
-    final showBhk = !isLand && safeCategory != 'COMMERCIAL';
+    final safeBudget = budgets.any((b) => b.value == _budget)
+        ? _budget
+        : budgets.first.value;
+    final showBhk = !isLand && safeCategory != 'COMMERCIAL' && safeCategory != 'LAND';
     final topInset = MediaQuery.of(context).padding.top + 96;
 
     return Column(
@@ -188,7 +203,7 @@ class _HeroSearchWidgetState extends State<HeroSearchWidget> {
           padding: const EdgeInsets.all(10),
           child: Column(
             children: [
-              // Dynamic Tabs: Buy / Rent / Land
+              // Dynamic Tabs: Buy / Rent / Land (+ Admin configured Transaction options)
               Container(
                 decoration: BoxDecoration(
                   color: AppColors.lightGrey,
@@ -196,13 +211,20 @@ class _HeroSearchWidgetState extends State<HeroSearchWidget> {
                   border: Border.all(color: AppColors.borderGrey),
                 ),
                 padding: const EdgeInsets.all(2),
-                child: Row(
-                  children: [
-                    _buildTabButton('Buy', activeTab, propProv),
-                    _buildTabButton('Rent', activeTab, propProv),
-                    _buildTabButton('Land', activeTab, propProv),
-                  ],
-                ),
+                child: tabs.length <= 3
+                    ? Row(
+                        children: tabs
+                            .map((t) => _buildTabButton(t, activeTab, propProv, expand: true))
+                            .toList(),
+                      )
+                    : SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Row(
+                          children: tabs
+                              .map((t) => _buildTabButton(t, activeTab, propProv, expand: false))
+                              .toList(),
+                        ),
+                      ),
               ),
               const SizedBox(height: 7),
 
@@ -297,8 +319,6 @@ class _HeroSearchWidgetState extends State<HeroSearchWidget> {
                   if (val != null) setState(() => _budget = val);
                 },
               ),
-              const SizedBox(height: 8),
-
               // Search Action Button
               SizedBox(
                 width: double.infinity,
@@ -330,30 +350,37 @@ class _HeroSearchWidgetState extends State<HeroSearchWidget> {
     );
   }
 
-  Widget _buildTabButton(String tab, String currentTab, PropertyProvider provider) {
+  Widget _buildTabButton(
+    String tab,
+    String currentTab,
+    PropertyProvider provider, {
+    bool expand = true,
+  }) {
     final isSelected = currentTab == tab;
-    return Expanded(
-      child: GestureDetector(
-        onTap: () => provider.setActiveTab(tab),
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 5.5),
-          decoration: BoxDecoration(
-            color: isSelected ? AppColors.primaryOrange : Colors.transparent,
-            borderRadius: BorderRadius.circular(5),
-          ),
-          child: Center(
-            child: Text(
-              tab,
-              style: GoogleFonts.inter(
-                fontSize: 11.5,
-                fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-                color: isSelected ? Colors.white : AppColors.secondaryText,
-              ),
+    final inner = GestureDetector(
+      onTap: () => provider.setActiveTab(tab),
+      child: Container(
+        padding: EdgeInsets.symmetric(
+          vertical: 5.5,
+          horizontal: expand ? 4 : 14,
+        ),
+        decoration: BoxDecoration(
+          color: isSelected ? AppColors.primaryOrange : Colors.transparent,
+          borderRadius: BorderRadius.circular(5),
+        ),
+        child: Center(
+          child: Text(
+            tab,
+            style: GoogleFonts.inter(
+              fontSize: 11.5,
+              fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+              color: isSelected ? Colors.white : AppColors.secondaryText,
             ),
           ),
         ),
       ),
     );
+    return expand ? Expanded(child: inner) : inner;
   }
 
   Widget _buildDropdown<T>({

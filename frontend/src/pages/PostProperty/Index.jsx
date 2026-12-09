@@ -21,7 +21,11 @@ import {
   LAND_CLASSIFICATIONS,
   PROPERTY_SOURCES,
   MANDATORY_DOCUMENT_DEFS,
-  DYNAMIC_FILTERS,
+  CUSTOM_OPT_PREFIX,
+  parseCustomOption,
+  getTransactionTabs,
+  getCategoriesForTab,
+  getSubtypesForFilter,
 } from '../../config/zameenFormats';
 
 const STEPS = [
@@ -68,11 +72,15 @@ const PostPropertyPage = () => {
 
   // Form State
   const [formData, setFormData] = useState({
-    transactionType: 'BUY', // 'BUY' | 'RENT' | 'LAND'
+    transactionType: 'BUY', // 'BUY' | 'RENT' | 'LAND' | 'OTHER'
+    customTransactionLabel: '',
     purpose: 'BUY',
     category: 'RESIDENTIAL',
+    customCategoryLabel: '',
     landCategory: '',
     subtype: 'FLAT',
+    customSubtypeLabel: '',
+    customFields: [],
     propertySource: 'EXTERNAL_SOURCE',
     externalSourceDetails: { sourceName: '', sellerEntity: '', referenceNumber: '' },
     surveyNumber: '',
@@ -112,6 +120,7 @@ const PostPropertyPage = () => {
   const [imageUrlInput, setImageUrlInput] = useState('');
   const [uploadingDocKey, setUploadingDocKey] = useState('');
   const [projectsList, setProjectsList] = useState([]);
+  const [scopedOptions, setScopedOptions] = useState([]);
 
   React.useEffect(() => {
     apiClient
@@ -120,6 +129,13 @@ const PostPropertyPage = () => {
         if (res.data?.data) {
           setProjectsList(res.data.data);
         }
+      })
+      .catch(() => {});
+    apiClient
+      .get('/templates/formats')
+      .then((res) => {
+        const scoped = res.data?.data?.customOtherFields?.scopedOptions || [];
+        setScopedOptions(Array.isArray(scoped) ? scoped : []);
       })
       .catch(() => {});
   }, []);
@@ -247,13 +263,18 @@ const PostPropertyPage = () => {
     setError('');
 
     try {
-      const isLandMode = formData.transactionType === 'LAND' || formData.category === 'LAND';
+      const isOtherMode = formData.transactionType === 'OTHER';
+      const isLandMode = !isOtherMode && (formData.transactionType === 'LAND' || formData.category === 'LAND');
       const payload = {
         ...formData,
-        transactionType: isLandMode ? 'LAND' : formData.transactionType,
-        purpose: isLandMode ? 'BUY' : formData.purpose,
+        transactionType: isOtherMode ? 'OTHER' : (isLandMode ? 'LAND' : formData.transactionType),
+        purpose: isOtherMode ? 'OTHER' : (isLandMode ? 'BUY' : formData.purpose),
         category: isLandMode ? 'LAND' : formData.category,
         landCategory: isLandMode ? formData.landCategory || 'COMMERCIAL' : '',
+        customTransactionLabel: formData.customTransactionLabel?.trim() || '',
+        customCategoryLabel: formData.customCategoryLabel?.trim() || '',
+        customSubtypeLabel: formData.customSubtypeLabel?.trim() || '',
+        customFields: (formData.customFields || []).filter((f) => f.label?.trim()),
         project: formData.project || undefined,
         price: Number(formData.price),
         areaSqFt: Number(formData.areaSqFt),
@@ -398,34 +419,53 @@ const PostPropertyPage = () => {
                     Basic Information
                   </h2>
 
-                  {/* Listing Transaction Type: Buy / Rent / Land */}
+                  {/* Listing Transaction Type: Buy / Rent / Land + Configured Options */}
                   <div className="space-y-2">
                     <label className="block text-xs font-bold text-gray-700">
                       Transaction Type <span className="text-red-500">*</span>
                     </label>
-                    <div className="flex items-center space-x-6 text-sm text-gray-700 pt-1">
-                      {['BUY', 'RENT', 'LAND'].map((tx) => (
-                        <label key={tx} className="flex items-center space-x-2 cursor-pointer">
-                          <input
-                            type="radio"
-                            name="transactionType"
-                            checked={formData.transactionType === tx}
-                            onChange={() =>
-                              setFormData((prev) => ({
-                                ...prev,
-                                transactionType: tx,
-                                purpose: tx === 'RENT' ? 'RENT' : 'BUY',
-                                category: tx === 'LAND' ? 'LAND' : 'RESIDENTIAL',
-                                landCategory: tx === 'LAND' ? 'COMMERCIAL' : '',
-                                subtype: tx === 'LAND' ? 'COMMERCIAL_PLOT' : 'FLAT',
-                                bedrooms: tx === 'LAND' ? 0 : prev.bedrooms,
-                              }))
-                            }
-                            className="h-4 w-4 text-[#B89A65] focus:ring-[#B89A65] border-gray-300"
-                          />
-                          <span>{tx === 'BUY' ? 'Buy' : tx === 'RENT' ? 'Rent' : 'Land'}</span>
-                        </label>
-                      ))}
+                    <div className="flex flex-wrap items-center gap-4 text-sm text-gray-700 pt-1">
+                      {getTransactionTabs(scopedOptions).map((tabLabel) => {
+                        const isBaseTx = ['Buy', 'Rent', 'Land'].includes(tabLabel);
+                        const txCode = isBaseTx ? tabLabel.toUpperCase() : 'OTHER';
+                        const isChecked = isBaseTx
+                          ? formData.transactionType === txCode
+                          : formData.transactionType === 'OTHER' && formData.customTransactionLabel === tabLabel;
+                        return (
+                          <label key={tabLabel} className="flex items-center space-x-2 cursor-pointer">
+                            <input
+                              type="radio"
+                              name="transactionType"
+                              checked={isChecked}
+                              onChange={() =>
+                                setFormData((prev) => {
+                                  const nextTab = isBaseTx ? tabLabel : tabLabel;
+                                  const nextCats = getCategoriesForTab(nextTab, scopedOptions, { includeAll: false });
+                                  const firstCatVal = nextCats[0]?.value || 'RESIDENTIAL';
+                                  const parsedCat = parseCustomOption(firstCatVal);
+                                  const nextSubs = getSubtypesForFilter(nextTab, firstCatVal, scopedOptions, { includeAll: false });
+                                  const firstSubVal = nextSubs[0]?.value || (txCode === 'LAND' ? 'COMMERCIAL_PLOT' : 'FLAT');
+                                  const parsedSub = parseCustomOption(firstSubVal);
+                                  return {
+                                    ...prev,
+                                    transactionType: txCode,
+                                    customTransactionLabel: isBaseTx ? '' : tabLabel,
+                                    purpose: txCode === 'OTHER' ? 'OTHER' : (txCode === 'RENT' ? 'RENT' : 'BUY'),
+                                    category: txCode === 'LAND' ? 'LAND' : (parsedCat.isCustom ? 'OTHER' : firstCatVal),
+                                    customCategoryLabel: parsedCat.isCustom ? parsedCat.label : '',
+                                    landCategory: txCode === 'LAND' ? 'COMMERCIAL' : '',
+                                    subtype: parsedSub.isCustom ? 'OTHER' : firstSubVal,
+                                    customSubtypeLabel: parsedSub.isCustom ? parsedSub.label : '',
+                                    bedrooms: txCode === 'LAND' ? 0 : prev.bedrooms,
+                                  };
+                                })
+                              }
+                              className="h-4 w-4 text-[#B89A65] focus:ring-[#B89A65] border-gray-300"
+                            />
+                            <span>{tabLabel}</span>
+                          </label>
+                        );
+                      })}
                     </div>
                   </div>
 
@@ -440,11 +480,14 @@ const PostPropertyPage = () => {
                           value={formData.landCategory || 'COMMERCIAL'}
                           onChange={(e) => {
                             const lc = e.target.value;
-                            const match = LAND_CLASSIFICATIONS.find((c) => c.value === lc);
+                            const nextSubs = getSubtypesForFilter('Land', lc, scopedOptions, { includeAll: false });
+                            const firstSubVal = nextSubs[0]?.value || 'COMMERCIAL_PLOT';
+                            const parsedSub = parseCustomOption(firstSubVal);
                             setFormData((prev) => ({
                               ...prev,
                               landCategory: lc,
-                              subtype: match?.subtype || 'COMMERCIAL_PLOT',
+                              subtype: parsedSub.isCustom ? 'OTHER' : firstSubVal,
+                              customSubtypeLabel: parsedSub.isCustom ? parsedSub.label : '',
                               bedrooms: 0,
                             }));
                           }}
@@ -458,49 +501,100 @@ const PostPropertyPage = () => {
                       <div className="space-y-1.5">
                         <label className="block text-xs font-bold text-gray-700">Land Subtype *</label>
                         <select
-                          value={formData.subtype}
-                          onChange={(e) => updateField('subtype', e.target.value)}
+                          value={
+                            formData.subtype === 'OTHER' && formData.customSubtypeLabel
+                              ? `${CUSTOM_OPT_PREFIX}${formData.customSubtypeLabel}`
+                              : formData.subtype
+                          }
+                          onChange={(e) => {
+                            const parsed = parseCustomOption(e.target.value);
+                            setFormData((prev) => ({
+                              ...prev,
+                              subtype: parsed.isCustom ? 'OTHER' : e.target.value,
+                              customSubtypeLabel: parsed.isCustom ? parsed.label : '',
+                            }));
+                          }}
                           className="w-full px-3.5 py-2.5 text-xs sm:text-sm bg-gray-50 border border-gray-200 rounded-lg focus:outline-none focus:border-[#B89A65] focus:bg-white"
                         >
-                          {(DYNAMIC_FILTERS.Land.subtypesByCategory[formData.landCategory || 'COMMERCIAL'] || []).map((st) => (
+                          {getSubtypesForFilter('Land', formData.landCategory || 'COMMERCIAL', scopedOptions, { includeAll: false }).map((st) => (
                             <option key={st.value} value={st.value}>{st.label}</option>
                           ))}
                         </select>
                       </div>
                     </div>
-                  ) : (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                      <div className="space-y-1.5">
-                        <label className="block text-xs font-bold text-gray-700">Category *</label>
-                        <select
-                          value={formData.category}
-                          onChange={(e) => {
-                            const c = e.target.value;
-                            updateField('category', c);
-                            updateField('subtype', c === 'COMMERCIAL' ? 'COMMERCIAL_SHOP' : 'FLAT');
-                          }}
-                          className="w-full px-3.5 py-2.5 text-xs sm:text-sm bg-gray-50 border border-gray-200 rounded-lg focus:outline-none focus:border-[#B89A65] focus:bg-white"
-                        >
-                          <option value="RESIDENTIAL">Residential</option>
-                          <option value="COMMERCIAL">Commercial</option>
-                        </select>
-                      </div>
-                      <div className="space-y-1.5">
-                        <label className="block text-xs font-bold text-gray-700">Property Type *</label>
-                        <select
-                          value={formData.subtype}
-                          onChange={(e) => updateField('subtype', e.target.value)}
-                          className="w-full px-3.5 py-2.5 text-xs sm:text-sm bg-gray-50 border border-gray-200 rounded-lg focus:outline-none focus:border-[#B89A65] focus:bg-white"
-                        >
-                          {(DYNAMIC_FILTERS[formData.transactionType === 'RENT' ? 'Rent' : 'Buy'].subtypesByCategory[formData.category] || [])
-                            .filter((t) => t.value)
-                            .map((t) => (
+                  ) : (() => {
+                    const uiTab =
+                      formData.transactionType === 'OTHER'
+                        ? (formData.customTransactionLabel || 'Buy')
+                        : formData.transactionType === 'RENT'
+                        ? 'Rent'
+                        : 'Buy';
+                    const uiCats = getCategoriesForTab(uiTab, scopedOptions, { includeAll: false });
+                    const uiCatVal =
+                      formData.category === 'OTHER' && formData.customCategoryLabel
+                        ? `${CUSTOM_OPT_PREFIX}${formData.customCategoryLabel}`
+                        : formData.category;
+                    const safeUiCatVal = uiCats.some((c) => c.value === uiCatVal)
+                      ? uiCatVal
+                      : (uiCats[0]?.value || 'RESIDENTIAL');
+                    const uiSubs = getSubtypesForFilter(uiTab, safeUiCatVal, scopedOptions, { includeAll: false });
+                    const uiSubVal =
+                      formData.subtype === 'OTHER' && formData.customSubtypeLabel
+                        ? `${CUSTOM_OPT_PREFIX}${formData.customSubtypeLabel}`
+                        : formData.subtype;
+                    const safeUiSubVal = uiSubs.some((s) => s.value === uiSubVal)
+                      ? uiSubVal
+                      : (uiSubs[0]?.value || 'FLAT');
+
+                    return (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div className="space-y-1.5">
+                          <label className="block text-xs font-bold text-gray-700">Category *</label>
+                          <select
+                            value={safeUiCatVal}
+                            onChange={(e) => {
+                              const nextCatVal = e.target.value;
+                              const parsedCat = parseCustomOption(nextCatVal);
+                              const nextSubs = getSubtypesForFilter(uiTab, nextCatVal, scopedOptions, { includeAll: false });
+                              const firstSubVal = nextSubs[0]?.value || 'FLAT';
+                              const parsedSub = parseCustomOption(firstSubVal);
+                              setFormData((prev) => ({
+                                ...prev,
+                                category: parsedCat.isCustom ? 'OTHER' : nextCatVal,
+                                customCategoryLabel: parsedCat.isCustom ? parsedCat.label : '',
+                                subtype: parsedSub.isCustom ? 'OTHER' : firstSubVal,
+                                customSubtypeLabel: parsedSub.isCustom ? parsedSub.label : '',
+                              }));
+                            }}
+                            className="w-full px-3.5 py-2.5 text-xs sm:text-sm bg-gray-50 border border-gray-200 rounded-lg focus:outline-none focus:border-[#B89A65] focus:bg-white"
+                          >
+                            {uiCats.map((c) => (
+                              <option key={c.value} value={c.value}>{c.label}</option>
+                            ))}
+                          </select>
+                        </div>
+                        <div className="space-y-1.5">
+                          <label className="block text-xs font-bold text-gray-700">Property Type *</label>
+                          <select
+                            value={safeUiSubVal}
+                            onChange={(e) => {
+                              const parsedSub = parseCustomOption(e.target.value);
+                              setFormData((prev) => ({
+                                ...prev,
+                                subtype: parsedSub.isCustom ? 'OTHER' : e.target.value,
+                                customSubtypeLabel: parsedSub.isCustom ? parsedSub.label : '',
+                              }));
+                            }}
+                            className="w-full px-3.5 py-2.5 text-xs sm:text-sm bg-gray-50 border border-gray-200 rounded-lg focus:outline-none focus:border-[#B89A65] focus:bg-white"
+                          >
+                            {uiSubs.map((t) => (
                               <option key={t.value} value={t.value}>{t.label}</option>
                             ))}
-                        </select>
+                          </select>
+                        </div>
                       </div>
-                    </div>
-                  )}
+                    );
+                  })()}
 
                   {/* Property Title */}
                   <div className="space-y-1.5">

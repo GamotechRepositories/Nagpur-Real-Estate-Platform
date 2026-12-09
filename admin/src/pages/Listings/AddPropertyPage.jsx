@@ -28,6 +28,7 @@ import apiClient from '../../api/client';
 import PageHeader from '../../components/common/PageHeader';
 import { ConfirmModal } from '../../components/common/ConfirmModal';
 import MandatoryDocumentsSection from '../../components/common/MandatoryDocumentsSection';
+import OtherCustomFieldsPanel from '../../components/common/OtherCustomFieldsPanel';
 import {
   DYNAMIC_FILTER_MATRIX,
   LAND_CLASSIFICATIONS,
@@ -191,10 +192,13 @@ export const AddPropertyPage = () => {
   const [formData, setFormData] = useState({
     title: '',
     transactionType: 'BUY',
+    customTransactionLabel: '',
     purpose: 'BUY',
     category: 'RESIDENTIAL',
+    customCategoryLabel: '',
     landCategory: '',
     subtype: 'FLAT',
+    customSubtypeLabel: '',
     propertySource: 'COMPANY_OWNED',
     externalSourceDetails: { sourceName: '', sellerEntity: '', referenceNumber: '', purchaseDate: '', notes: '' },
     surveyNumber: '',
@@ -310,7 +314,8 @@ export const AddPropertyPage = () => {
         [name]: type === 'checkbox' ? checked : value,
       };
       if (name === 'transactionType' || name === 'purpose') {
-        const tx = value === 'LAND' ? 'LAND' : (value === 'RENT' ? 'RENT' : 'BUY');
+        const raw = (value || 'BUY').toUpperCase();
+        const tx = ['LAND', 'RENT', 'OTHER'].includes(raw) ? raw : 'BUY';
         updated.transactionType = tx;
         updated.purpose = tx === 'LAND' ? 'BUY' : tx;
         if (tx === 'LAND') {
@@ -325,7 +330,11 @@ export const AddPropertyPage = () => {
           updated.bedrooms = 0;
         } else {
           updated.landCategory = '';
-          if (updated.category === 'LAND' || updated.category === 'AGRICULTURAL') {
+          if (tx === 'OTHER') {
+            if (!updated.category || updated.category === 'AGRICULTURAL') {
+              updated.category = 'OTHER';
+            }
+          } else if (updated.category === 'LAND' || updated.category === 'AGRICULTURAL') {
             updated.category = 'RESIDENTIAL';
             updated.subtype = 'FLAT';
           }
@@ -336,13 +345,22 @@ export const AddPropertyPage = () => {
         if (match) updated.subtype = match.subtype;
         updated.bedrooms = 0;
       } else if (name === 'category') {
-        if (value === 'LAND') {
+        if (value === 'LAND' && updated.transactionType !== 'OTHER') {
           updated.transactionType = 'LAND';
           updated.landCategory = updated.landCategory || 'COMMERCIAL';
           updated.subtype = 'COMMERCIAL_PLOT';
           updated.bedrooms = 0;
         } else {
-          const validSubs = DYNAMIC_FILTER_MATRIX[updated.transactionType === 'RENT' ? 'RENT' : 'BUY']?.subtypesByCategory?.[value];
+          if (value === 'LAND') {
+            updated.landCategory = updated.landCategory || 'COMMERCIAL';
+            updated.bedrooms = 0;
+          } else {
+            updated.landCategory = '';
+          }
+          const txKey = updated.transactionType === 'OTHER'
+            ? 'OTHER'
+            : (updated.transactionType === 'RENT' ? 'RENT' : 'BUY');
+          const validSubs = DYNAMIC_FILTER_MATRIX[txKey]?.subtypesByCategory?.[value];
           if (validSubs?.length) updated.subtype = validSubs[0].value;
         }
       }
@@ -562,16 +580,50 @@ export const AddPropertyPage = () => {
       }
     }
 
+    if (formData.transactionType === 'OTHER' && !formData.customTransactionLabel.trim()) {
+      setModalState({
+        isOpen: true,
+        title: 'Custom Field Name Required',
+        message: 'Please enter the Custom Transaction Field Name when Transaction Type is set to Other.',
+        type: 'danger',
+      });
+      return;
+    }
+
+    if (formData.category === 'OTHER' && !formData.customCategoryLabel.trim()) {
+      setModalState({
+        isOpen: true,
+        title: 'Custom Category Name Required',
+        message: 'Please enter the Custom Category Field Name when Property Category is set to Other.',
+        type: 'danger',
+      });
+      return;
+    }
+
+    if (formData.subtype === 'OTHER' && !formData.customSubtypeLabel.trim()) {
+      setModalState({
+        isOpen: true,
+        title: 'Custom Subtype Name Required',
+        message: 'Please enter the Custom Subtype Field Name when Property Subtype is set to Other.',
+        type: 'danger',
+      });
+      return;
+    }
+
     const customFields = (formData.customFields || []).filter((f) => f.label && f.label.trim());
 
-    const isLandMode = formData.transactionType === 'LAND' || formData.category === 'LAND';
+    const isOtherMode = formData.transactionType === 'OTHER';
+    const isLandMode = !isOtherMode && (formData.transactionType === 'LAND' || formData.category === 'LAND');
     const payload = {
       ...formData,
-      transactionType: isLandMode ? 'LAND' : formData.transactionType || formData.purpose,
-      purpose: isLandMode ? 'BUY' : formData.purpose,
+      transactionType: isOtherMode ? 'OTHER' : (isLandMode ? 'LAND' : formData.transactionType || formData.purpose),
+      purpose: isOtherMode ? 'OTHER' : (isLandMode ? 'BUY' : formData.purpose),
       category: isLandMode ? 'LAND' : formData.category,
-      landCategory: isLandMode ? formData.landCategory || 'COMMERCIAL' : '',
-      bedrooms: isLandMode ? 0 : Number(formData.bedrooms) || 0,
+      landCategory: (isLandMode || formData.category === 'LAND') ? formData.landCategory || 'COMMERCIAL' : '',
+      bedrooms: (isLandMode || formData.category === 'LAND') ? 0 : Number(formData.bedrooms) || 0,
+      customTransactionLabel: formData.customTransactionLabel?.trim() || '',
+      customCategoryLabel: formData.customCategoryLabel?.trim() || '',
+      customSubtypeLabel: formData.customSubtypeLabel?.trim() || '',
       customFields,
       price: Number(formData.price),
       areaSqFt: Number(formData.areaSqFt) || 0,
@@ -606,10 +658,11 @@ export const AddPropertyPage = () => {
     mutation.mutate(payload);
   };
 
-  const isLandMode = formData.transactionType === 'LAND' || formData.category === 'LAND';
+  const isOtherMode = formData.transactionType === 'OTHER';
+  const isLandMode = !isOtherMode && (formData.transactionType === 'LAND' || formData.category === 'LAND');
   const isCommercial = formData.category === 'COMMERCIAL' || formData.category === 'INDUSTRIAL';
-  const isPlot = isLandMode || ['PLOT', 'COMMERCIAL_PLOT', 'RESIDENTIAL_PLOT', 'AGRICULTURAL_LAND'].includes(formData.subtype) || formData.category === 'AGRICULTURAL';
-  const txMatrix = DYNAMIC_FILTER_MATRIX[isLandMode ? 'LAND' : (formData.transactionType === 'RENT' ? 'RENT' : 'BUY')];
+  const isPlot = isLandMode || formData.category === 'LAND' || ['PLOT', 'COMMERCIAL_PLOT', 'RESIDENTIAL_PLOT', 'AGRICULTURAL_LAND'].includes(formData.subtype) || formData.category === 'AGRICULTURAL';
+  const txMatrix = DYNAMIC_FILTER_MATRIX[isOtherMode ? 'OTHER' : (isLandMode ? 'LAND' : (formData.transactionType === 'RENT' ? 'RENT' : 'BUY'))];
   const dynamicSubtypes =
     txMatrix?.subtypesByCategory?.[isLandMode ? (formData.landCategory || 'COMMERCIAL') : formData.category] ||
     txMatrix?.subtypesByCategory?.RESIDENTIAL ||
@@ -666,13 +719,14 @@ export const AddPropertyPage = () => {
               </label>
               <select
                 name="transactionType"
-                value={isLandMode ? 'LAND' : formData.purpose}
+                value={isOtherMode ? 'OTHER' : (isLandMode ? 'LAND' : formData.purpose)}
                 onChange={handleChange}
                 className="w-full px-3 py-2 rounded-lg border border-slate-200 focus:border-teal-500 focus:outline-none text-xs bg-white font-semibold"
               >
                 <option value="BUY">Buy</option>
                 <option value="RENT">Rent</option>
                 <option value="LAND">Land</option>
+                <option value="OTHER">Other (Custom)</option>
               </select>
             </div>
 
@@ -708,6 +762,7 @@ export const AddPropertyPage = () => {
                   <option value="RESIDENTIAL">Residential</option>
                   <option value="COMMERCIAL">Commercial</option>
                   <option value="LAND">Land</option>
+                  <option value="OTHER">Other (Custom)</option>
                 </select>
               </div>
             )}
@@ -729,6 +784,14 @@ export const AddPropertyPage = () => {
                 ))}
               </select>
             </div>
+
+            <OtherCustomFieldsPanel
+              formData={formData}
+              onFieldChange={handleChange}
+              onAddCustomField={handleAddCustomField}
+              onCustomFieldChange={handleCustomFieldChange}
+              onRemoveCustomField={handleRemoveCustomField}
+            />
 
             <div>
               <label className="block text-[11px] font-bold text-slate-600 uppercase mb-1">

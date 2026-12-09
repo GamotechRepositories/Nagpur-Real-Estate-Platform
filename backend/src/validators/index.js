@@ -45,11 +45,14 @@ const adminLoginSchema = z.object({
 const propertyCreateSchema = z
   .object({
     title: z.string().min(2, 'Title must be at least 2 characters').max(180),
-    purpose: z.enum(Object.values(PROPERTY_PURPOSE)),
-    transactionType: z.enum(['BUY', 'RENT', 'LAND']).optional(),
+    purpose: z.enum([...Object.values(PROPERTY_PURPOSE), 'OTHER']),
+    transactionType: z.enum(['BUY', 'RENT', 'LAND', 'OTHER']).optional(),
+    customTransactionLabel: z.string().optional().default(''),
     category: z.enum(Object.values(PROPERTY_CATEGORIES)).default(PROPERTY_CATEGORIES.RESIDENTIAL),
+    customCategoryLabel: z.string().optional().default(''),
     landCategory: z.enum([...Object.values(LAND_CLASSIFICATIONS), '']).optional().default(''),
     subtype: z.enum(Object.values(PROPERTY_SUBTYPES)),
+    customSubtypeLabel: z.string().optional().default(''),
     propertySource: z.enum(Object.values(PROPERTY_SOURCES)).optional().default(PROPERTY_SOURCES.EXTERNAL_SOURCE),
     externalSourceDetails: z
       .object({

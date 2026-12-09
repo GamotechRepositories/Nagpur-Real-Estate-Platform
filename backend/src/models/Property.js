@@ -47,14 +47,20 @@ const propertySchema = new mongoose.Schema(
     },
     purpose: {
       type: String,
-      enum: Object.values(PROPERTY_PURPOSE),
+      enum: [...Object.values(PROPERTY_PURPOSE), 'OTHER'],
       required: true,
       index: true,
     },
     transactionType: {
       type: String,
-      enum: ['BUY', 'RENT', 'LAND'],
+      enum: ['BUY', 'RENT', 'LAND', 'OTHER'],
       default: 'BUY',
+      index: true,
+    },
+    customTransactionLabel: {
+      type: String,
+      trim: true,
+      default: '',
       index: true,
     },
     category: {
@@ -62,6 +68,11 @@ const propertySchema = new mongoose.Schema(
       enum: Object.values(PROPERTY_CATEGORIES),
       default: PROPERTY_CATEGORIES.RESIDENTIAL,
       index: true,
+    },
+    customCategoryLabel: {
+      type: String,
+      trim: true,
+      default: '',
     },
     landCategory: {
       type: String,
@@ -74,6 +85,11 @@ const propertySchema = new mongoose.Schema(
       enum: Object.values(PROPERTY_SUBTYPES),
       required: true,
       index: true,
+    },
+    customSubtypeLabel: {
+      type: String,
+      trim: true,
+      default: '',
     },
     propertySource: {
       type: String,

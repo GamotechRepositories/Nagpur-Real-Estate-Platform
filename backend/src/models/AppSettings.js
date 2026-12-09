@@ -48,6 +48,27 @@ const appSettingsSchema = new mongoose.Schema(
         type: Number,
         default: 7,
       },
+      customFilterOptions: {
+        otherTransactionFields: { type: [String], default: [] },
+        otherCategoryFields: { type: [String], default: [] },
+        otherSubtypeFields: { type: [String], default: [] },
+        scopedOptions: {
+          type: [
+            {
+              _id: false,
+              scope: {
+                type: String,
+                enum: ['TRANSACTION', 'CATEGORY', 'SUBTYPE'],
+                required: true,
+              },
+              transactionType: { type: String, default: '' },
+              category: { type: String, default: '' },
+              label: { type: String, required: true, trim: true },
+            },
+          ],
+          default: [],
+        },
+      },
     },
     contacts: {
       helplinePhone: {

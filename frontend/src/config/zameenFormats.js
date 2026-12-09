@@ -41,6 +41,16 @@ export const MANDATORY_DOCUMENT_DEFS = [
   },
 ];
 
+export const CUSTOM_OPT_PREFIX = 'CUSTOM:';
+
+export const parseCustomOption = (val = '') => {
+  const s = (val || '').toString();
+  if (s.startsWith(CUSTOM_OPT_PREFIX)) {
+    return { isCustom: true, label: s.slice(CUSTOM_OPT_PREFIX.length).trim() };
+  }
+  return { isCustom: false, label: '' };
+};
+
 export const DYNAMIC_FILTERS = {
   Buy: {
     categories: [
@@ -128,9 +138,20 @@ export const DYNAMIC_FILTERS = {
         { value: 'RESIDENTIAL_PLOT', label: 'Residential Land / Plot' },
         { value: 'AGRICULTURAL_LAND', label: 'Agriculture Land' },
       ],
-      COMMERCIAL: [{ value: 'COMMERCIAL_PLOT', label: 'Commercial Land / Plot' }],
-      RESIDENTIAL: [{ value: 'RESIDENTIAL_PLOT', label: 'Residential Land / Plot' }, { value: 'PLOT', label: 'Plotted Layout' }],
-      AGRICULTURE: [{ value: 'AGRICULTURAL_LAND', label: 'Agriculture Land' }, { value: 'FARM_LAND', label: 'Farm Land' }],
+      COMMERCIAL: [
+        { value: '', label: 'All Commercial Land' },
+        { value: 'COMMERCIAL_PLOT', label: 'Commercial Land / Plot' },
+      ],
+      RESIDENTIAL: [
+        { value: '', label: 'All Residential Land' },
+        { value: 'RESIDENTIAL_PLOT', label: 'Residential Land / Plot' },
+        { value: 'PLOT', label: 'Plotted Layout' },
+      ],
+      AGRICULTURE: [
+        { value: '', label: 'All Agri Land' },
+        { value: 'AGRICULTURAL_LAND', label: 'Agriculture Land' },
+        { value: 'FARM_LAND', label: 'Farm Land' },
+      ],
     },
     budgets: [
       { value: '', label: 'Any Land Budget' },
@@ -142,6 +163,120 @@ export const DYNAMIC_FILTERS = {
     ],
   },
 };
+
+const _txScopeKey = (tab = 'Buy') => {
+  if (tab === 'Land') return 'LAND';
+  if (tab === 'Rent') return 'RENT';
+  if (tab === 'Buy') return 'BUY';
+  return 'OTHER';
+};
+
+export const getTransactionTabs = (scopedOptions = []) => {
+  const base = ['Buy', 'Rent', 'Land'];
+  const customTx = Array.from(
+    new Set(
+      (scopedOptions || [])
+        .filter((o) => o?.scope === 'TRANSACTION' && o?.label?.trim())
+        .map((o) => o.label.trim())
+    )
+  ).filter((lbl) => !base.some((b) => b.toLowerCase() === lbl.toLowerCase()));
+  return [...base, ...customTx];
+};
+
+export const getCategoriesForTab = (activeTab, scopedOptions = [], { includeAll = true } = {}) => {
+  const txKey = _txScopeKey(activeTab);
+  const baseList =
+    txKey === 'LAND'
+      ? DYNAMIC_FILTERS.Land.categories
+      : txKey === 'OTHER'
+      ? [
+          { value: '', label: 'All Categories' },
+          { value: 'RESIDENTIAL', label: 'Residential' },
+          { value: 'COMMERCIAL', label: 'Commercial' },
+          { value: 'LAND', label: 'Land' },
+        ]
+      : (DYNAMIC_FILTERS[activeTab] || DYNAMIC_FILTERS.Buy).categories;
+
+  const filteredBase = includeAll ? baseList : baseList.filter((c) => c.value);
+  if (txKey === 'LAND') {
+    return filteredBase;
+  }
+
+  const seenLabels = new Set(filteredBase.map((c) => c.label.toLowerCase()));
+  const customCats = [];
+  for (const o of scopedOptions || []) {
+    if (o?.scope !== 'CATEGORY' || !o?.label?.trim()) continue;
+    const optTx = (o.transactionType || '').toUpperCase();
+    const matchesTx = txKey === 'OTHER' ? (!optTx || optTx === 'OTHER') : (!optTx || optTx === txKey);
+    const lbl = o.label.trim();
+    if (matchesTx && !seenLabels.has(lbl.toLowerCase())) {
+      seenLabels.add(lbl.toLowerCase());
+      customCats.push({ value: `${CUSTOM_OPT_PREFIX}${lbl}`, label: lbl });
+    }
+  }
+  return [...filteredBase, ...customCats];
+};
+
+export const getSubtypesForFilter = (activeTab, category = '', scopedOptions = [], { includeAll = true } = {}) => {
+  const txKey = _txScopeKey(activeTab);
+  const customCat = parseCustomOption(category);
+  const catUpper = customCat.isCustom ? customCat.label.toUpperCase() : (category || '').toUpperCase();
+
+  let baseList;
+  if (txKey === 'LAND') {
+    baseList = DYNAMIC_FILTERS.Land.subtypesByCategory[catUpper] || DYNAMIC_FILTERS.Land.subtypesByCategory[''];
+  } else if (txKey === 'OTHER') {
+    baseList =
+      catUpper === 'LAND'
+        ? DYNAMIC_FILTERS.Land.subtypesByCategory['']
+        : DYNAMIC_FILTERS.Buy.subtypesByCategory[customCat.isCustom ? '' : catUpper] ||
+          DYNAMIC_FILTERS.Buy.subtypesByCategory[''];
+  } else {
+    const src = DYNAMIC_FILTERS[activeTab] || DYNAMIC_FILTERS.Buy;
+    baseList =
+      src.subtypesByCategory[customCat.isCustom ? '' : catUpper] ||
+      src.subtypesByCategory[''];
+  }
+
+  const filteredBase = includeAll ? baseList : baseList.filter((s) => s.value);
+  const seenLabels = new Set(filteredBase.map((s) => s.label.toLowerCase()));
+  const customSubtypes = [];
+
+  for (const o of scopedOptions || []) {
+    if (o?.scope !== 'SUBTYPE' || !o?.label?.trim()) continue;
+    const optTx = (o.transactionType || '').toUpperCase();
+    const optCat = (o.category || '').toUpperCase();
+
+    let matchesTx = false;
+    if (txKey === 'LAND') {
+      matchesTx = optTx === 'LAND';
+    } else if (txKey === 'OTHER') {
+      matchesTx = !optTx || optTx === 'OTHER';
+    } else {
+      matchesTx = !optTx || optTx === txKey;
+    }
+
+    let matchesCat = false;
+    if (customCat.isCustom) {
+      matchesCat = !optCat || optCat === 'OTHER' || optCat === catUpper;
+    } else if (!catUpper) {
+      matchesCat = true;
+    } else {
+      matchesCat = !optCat || optCat === catUpper;
+    }
+
+    const lbl = o.label.trim();
+    if (matchesTx && matchesCat && !seenLabels.has(lbl.toLowerCase())) {
+      seenLabels.add(lbl.toLowerCase());
+      customSubtypes.push({ value: `${CUSTOM_OPT_PREFIX}${lbl}`, label: lbl });
+    }
+  }
+
+  return [...filteredBase, ...customSubtypes];
+};
+
+export const getBudgetsForTab = (activeTab) =>
+  (DYNAMIC_FILTERS[activeTab] || DYNAMIC_FILTERS.Buy).budgets;
 
 export const LAND_SQFT_RANGES = [
   { value: '', label: 'Any Area (Sq.Ft)' },

@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
+import apiClient from '../../api/client';
 import { useTranslation } from 'react-i18next';
 import {
   Search,
@@ -15,9 +16,13 @@ import {
   Landmark,
 } from 'lucide-react';
 import {
-  DYNAMIC_FILTERS,
   LAND_SQFT_RANGES,
   BEDROOM_OPTIONS,
+  parseCustomOption,
+  getTransactionTabs,
+  getCategoriesForTab,
+  getSubtypesForFilter,
+  getBudgetsForTab,
 } from '../../config/zameenFormats';
 
 const NAGPUR_POPULAR_LOCALITIES = [
@@ -35,19 +40,30 @@ const HeroSearch = () => {
   const { t } = useTranslation();
   const navigate = useNavigate();
 
-  const [activeTab, setActiveTab] = useState('Buy'); // 'Buy' | 'Rent' | 'Land'
+  const [activeTab, setActiveTab] = useState('Buy'); // 'Buy' | 'Rent' | 'Land' | <custom transaction>
   const [locality, setLocality] = useState('');
   const [category, setCategory] = useState('');
   const [propertyType, setPropertyType] = useState('');
+  const [scopedOptions, setScopedOptions] = useState([]);
   const [budget, setBudget] = useState('');
   const [bedrooms, setBedrooms] = useState('');
   const [areaRange, setAreaRange] = useState('');
   const [showLocalityDropdown, setShowLocalityDropdown] = useState(false);
 
-  const tabConfig = DYNAMIC_FILTERS[activeTab] || DYNAMIC_FILTERS.Buy;
-  const availableCategories = tabConfig.categories;
-  const availableSubtypes = tabConfig.subtypesByCategory[category] || tabConfig.subtypesByCategory[''] || [];
-  const availableBudgets = tabConfig.budgets;
+  useEffect(() => {
+    apiClient
+      .get('/templates/formats')
+      .then((res) => {
+        const scoped = res.data?.data?.customOtherFields?.scopedOptions || [];
+        setScopedOptions(Array.isArray(scoped) ? scoped : []);
+      })
+      .catch(() => {});
+  }, []);
+
+  const transactionTabs = getTransactionTabs(scopedOptions);
+  const availableCategories = getCategoriesForTab(activeTab, scopedOptions);
+  const availableSubtypes = getSubtypesForFilter(activeTab, category, scopedOptions);
+  const availableBudgets = getBudgetsForTab(activeTab);
   const isLandTab = activeTab === 'Land';
 
   const handleTabChange = (tab) => {
@@ -62,6 +78,8 @@ const HeroSearch = () => {
   const handleSearch = (e) => {
     e?.preventDefault();
     const params = new URLSearchParams();
+    const parsedCat = parseCustomOption(category);
+    const parsedSub = parseCustomOption(propertyType);
 
     if (activeTab === 'Land') {
       params.append('transactionType', 'LAND');
@@ -69,17 +87,43 @@ const HeroSearch = () => {
       if (category) params.append('landCategory', category);
     } else if (activeTab === 'Rent') {
       params.append('purpose', 'RENT');
-      if (category) params.append('category', category);
-    } else {
+      if (parsedCat.isCustom) {
+        params.append('category', 'OTHER');
+        params.append('customCategoryLabel', parsedCat.label);
+      } else if (category) {
+        params.append('category', category);
+      }
+    } else if (activeTab === 'Buy') {
       params.append('purpose', 'BUY');
-      if (category) params.append('category', category);
+      if (parsedCat.isCustom) {
+        params.append('category', 'OTHER');
+        params.append('customCategoryLabel', parsedCat.label);
+      } else if (category) {
+        params.append('category', category);
+      }
+    } else {
+      // Admin-configured custom Transaction option (e.g. Lease, Joint Venture)
+      params.append('transactionType', 'OTHER');
+      params.append('purpose', 'OTHER');
+      params.append('customTransactionLabel', activeTab);
+      if (parsedCat.isCustom) {
+        params.append('category', 'OTHER');
+        params.append('customCategoryLabel', parsedCat.label);
+      } else if (category) {
+        params.append('category', category);
+      }
     }
 
     if (locality) {
       const cleanLocality = locality.replace(', Nagpur', '').trim();
       params.append('locality', cleanLocality);
     }
-    if (propertyType) params.append('subtype', propertyType);
+    if (parsedSub.isCustom) {
+      params.append('subtype', 'OTHER');
+      params.append('customSubtypeLabel', parsedSub.label);
+    } else if (propertyType) {
+      params.append('subtype', propertyType);
+    }
     if (!isLandTab && bedrooms) params.append('bedrooms', bedrooms);
     if (isLandTab && areaRange) {
       const [minA, maxA] = areaRange.split('-');
@@ -163,8 +207,8 @@ const HeroSearch = () => {
           <div className="hidden md:block mt-12 mb-2 bg-white rounded-2xl p-5 text-[#252525] shadow-lg border border-gray-100/90 w-full">
             {/* Category Tabs: Buy | Rent | Land + Quick Categories */}
             <div className="flex flex-wrap items-center justify-between gap-2 pb-4 mb-4 border-b border-gray-100">
-              <div className="flex items-center space-x-2">
-                {['Buy', 'Rent', 'Land'].map((tab) => (
+              <div className="flex items-center space-x-2 overflow-x-auto scrollbar-none">
+                {transactionTabs.map((tab) => (
                   <button
                     key={tab}
                     type="button"
@@ -353,9 +397,9 @@ const HeroSearch = () => {
           {/* 2. MOBILE SEARCH CARD (Matches Image 2 Exactly)           */}
           {/* ======================================================== */}
           <div className="block md:hidden mt-8 bg-white rounded-2xl p-4 text-[#252525] shadow-xl border border-gray-100/90 w-full">
-            {/* Category Tabs: Buy | Rent | Land */}
+            {/* Category Tabs: Buy | Rent | Land + Saved Options */}
             <div className="flex items-center space-x-2 pb-3 mb-3 border-b border-gray-100 overflow-x-auto scrollbar-none">
-              {['Buy', 'Rent', 'Land'].map((tab) => (
+              {transactionTabs.map((tab) => (
                 <button
                   key={tab}
                   type="button"

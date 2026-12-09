@@ -81,10 +81,14 @@ class PropertyModel {
   final String slug;
   final String title;
   final String description;
-  final String transactionType; // 'BUY' | 'RENT' | 'LAND'
+  final String transactionType; // 'BUY' | 'RENT' | 'LAND' | 'OTHER'
+  final String customTransactionLabel;
   final String category;
+  final String customCategoryLabel;
   final String landCategory; // 'COMMERCIAL' | 'RESIDENTIAL' | 'AGRICULTURE' | ''
   final String subtype;
+  final String customSubtypeLabel;
+  final List<Map<String, String>> customFields;
   final String purpose;
   final String propertySource; // 'COMPANY_OWNED' | 'EXTERNAL_SOURCE'
   final String externalSourceName;
@@ -163,9 +167,13 @@ class PropertyModel {
     required this.title,
     required this.description,
     this.transactionType = 'BUY',
+    this.customTransactionLabel = '',
     required this.category,
+    this.customCategoryLabel = '',
     this.landCategory = '',
     required this.subtype,
+    this.customSubtypeLabel = '',
+    this.customFields = const [],
     required this.purpose,
     this.propertySource = 'EXTERNAL_SOURCE',
     this.externalSourceName = '',
@@ -341,9 +349,20 @@ class PropertyModel {
       title: json['title']?.toString() ?? 'Nagpur Property',
       description: json['description']?.toString() ?? '',
       transactionType: json['transactionType']?.toString() ?? (json['category']?.toString() == 'LAND' ? 'LAND' : (json['purpose']?.toString() ?? 'BUY')),
+      customTransactionLabel: json['customTransactionLabel']?.toString() ?? '',
       category: json['category']?.toString() ?? 'RESIDENTIAL',
+      customCategoryLabel: json['customCategoryLabel']?.toString() ?? '',
       landCategory: json['landCategory']?.toString() ?? '',
       subtype: json['subtype']?.toString() ?? 'FLAT',
+      customSubtypeLabel: json['customSubtypeLabel']?.toString() ?? '',
+      customFields: (json['customFields'] as List<dynamic>? ?? [])
+          .whereType<Map>()
+          .map((e) => {
+                'label': e['label']?.toString() ?? '',
+                'value': e['value']?.toString() ?? '',
+              })
+          .where((e) => e['label']!.isNotEmpty)
+          .toList(),
       purpose: json['purpose']?.toString() ?? 'BUY',
       propertySource: json['propertySource']?.toString() ?? 'EXTERNAL_SOURCE',
       externalSourceName: extSource?['sourceName']?.toString() ?? '',

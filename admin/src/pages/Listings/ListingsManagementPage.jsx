@@ -32,6 +32,7 @@ import Modal from '../../components/common/Modal';
 import ConfirmModal from '../../components/common/ConfirmModal';
 import { formatIndianPrice, formatDate } from '../../utils/formatters';
 import {
+  DYNAMIC_FILTER_MATRIX,
   downloadPropertyDataTemplate,
   computeVerificationTiming,
 } from '../../config/propertyFormats';
@@ -44,7 +45,11 @@ export const ListingsManagementPage = () => {
   const [search, setSearch] = useState(location.state?.search || '');
   const [statusFilter, setStatusFilter] = useState(location.state?.statusFilter || '');
   const [purposeFilter, setPurposeFilter] = useState(location.state?.purposeFilter || '');
+  const [categoryFilter, setCategoryFilter] = useState('');
+  const [subtypeFilter, setSubtypeFilter] = useState('');
   const [landCategoryFilter, setLandCategoryFilter] = useState('');
+  const [customFieldFilter, setCustomFieldFilter] = useState('');
+  const [newCustomFieldOption, setNewCustomFieldOption] = useState('');
   const [sourceFilter, setSourceFilter] = useState('');
   const [page, setPage] = useState(location.state?.page || 1);
   const [inspectProperty, setInspectProperty] = useState(null);
@@ -196,14 +201,154 @@ export const ListingsManagementPage = () => {
     return () => clearTimeout(handler);
   }, [searchInput]);
 
+  const { data: formatsData } = useQuery({
+    queryKey: ['zameen-template-formats'],
+    queryFn: async () => {
+      const res = await apiClient.get('/templates/formats');
+      return res.data?.data || {};
+    },
+    staleTime: 60 * 1000,
+  });
+
+  const savedOtherFields = formatsData?.customOtherFields || {};
+  const savedScopedOptions = savedOtherFields.scopedOptions || [];
+  const allCustomFieldSuggestions = Array.from(
+    new Set([
+      ...(savedOtherFields.transactionFields || []),
+      ...(savedOtherFields.categoryFields || []),
+      ...(savedOtherFields.subtypeFields || []),
+      ...(savedOtherFields.customFieldLabels || []),
+    ])
+  );
+
+  const activeTargetScope =
+    subtypeFilter === 'OTHER'
+      ? 'SUBTYPE'
+      : categoryFilter === 'OTHER'
+      ? 'CATEGORY'
+      : 'TRANSACTION';
+  const activeTargetTx =
+    activeTargetScope === 'TRANSACTION' ? 'OTHER' : (purposeFilter || '');
+  const activeTargetCategory =
+    activeTargetScope === 'SUBTYPE'
+      ? (purposeFilter === 'LAND'
+          ? (landCategoryFilter || '')
+          : (categoryFilter === 'OTHER' ? '' : (categoryFilter || '')))
+      : '';
+
+  const saveCustomFilterOptionMutation = useMutation({
+    mutationFn: async (fieldName) => {
+      const cleanName = fieldName.trim();
+      const flatKey =
+        activeTargetScope === 'SUBTYPE'
+          ? 'otherSubtypeFields'
+          : activeTargetScope === 'CATEGORY'
+          ? 'otherCategoryFields'
+          : 'otherTransactionFields';
+      const existingFlat =
+        flatKey === 'otherSubtypeFields'
+          ? savedOtherFields.subtypeFields || []
+          : flatKey === 'otherCategoryFields'
+          ? savedOtherFields.categoryFields || []
+          : savedOtherFields.transactionFields || [];
+      const mergedFlat = Array.from(new Set([...existingFlat, cleanName])).filter(Boolean);
+
+      const nextScoped = [
+        ...savedScopedOptions.filter(
+          (item) =>
+            !(
+              item.scope === activeTargetScope &&
+              (item.transactionType || '') === activeTargetTx &&
+              (item.category || '') === activeTargetCategory &&
+              (item.label || '').toLowerCase() === cleanName.toLowerCase()
+            )
+        ),
+        {
+          scope: activeTargetScope,
+          transactionType: activeTargetTx,
+          category: activeTargetCategory,
+          label: cleanName,
+        },
+      ];
+
+      return apiClient.patch('/admin/settings', {
+        listingConfig: {
+          customFilterOptions: {
+            [flatKey]: mergedFlat,
+            scopedOptions: nextScoped,
+          },
+        },
+      });
+    },
+    onSuccess: (_, savedName) => {
+      queryClient.invalidateQueries(['zameen-template-formats']);
+      setCustomFieldFilter(savedName);
+      setNewCustomFieldOption('');
+      setPage(1);
+    },
+  });
+
+  const removeCustomFilterOptionMutation = useMutation({
+    mutationFn: async (itemToRemove) => {
+      const cleanLabel = (itemToRemove.label || '').trim();
+      const targetScope = itemToRemove.scope;
+      const nextScoped = savedScopedOptions.filter(
+        (item) =>
+          !(
+            item.scope === itemToRemove.scope &&
+            (item.transactionType || '') === (itemToRemove.transactionType || '') &&
+            (item.category || '') === (itemToRemove.category || '') &&
+            (item.label || '').toLowerCase() === cleanLabel.toLowerCase()
+          )
+      );
+      const stillInScope = nextScoped.some(
+        (s) => s.scope === targetScope && (s.label || '').toLowerCase() === cleanLabel.toLowerCase()
+      );
+      const payload = { scopedOptions: nextScoped };
+      if (targetScope === 'TRANSACTION' && !stillInScope) {
+        payload.otherTransactionFields = (savedOtherFields.transactionFields || []).filter(
+          (l) => l.toLowerCase() !== cleanLabel.toLowerCase()
+        );
+      } else if (targetScope === 'CATEGORY' && !stillInScope) {
+        payload.otherCategoryFields = (savedOtherFields.categoryFields || []).filter(
+          (l) => l.toLowerCase() !== cleanLabel.toLowerCase()
+        );
+      } else if (targetScope === 'SUBTYPE' && !stillInScope) {
+        payload.otherSubtypeFields = (savedOtherFields.subtypeFields || []).filter(
+          (l) => l.toLowerCase() !== cleanLabel.toLowerCase()
+        );
+      }
+      return apiClient.patch('/admin/settings', {
+        listingConfig: { customFilterOptions: payload },
+      });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries(['zameen-template-formats']);
+    },
+  });
+
   const { data: response, isLoading, isFetching } = useQuery({
-    queryKey: ['admin-listings', search, statusFilter, purposeFilter, landCategoryFilter, sourceFilter, page],
+    queryKey: [
+      'admin-listings',
+      search,
+      statusFilter,
+      purposeFilter,
+      categoryFilter,
+      subtypeFilter,
+      landCategoryFilter,
+      customFieldFilter,
+      sourceFilter,
+      page,
+    ],
     queryFn: async () => {
       const params = new URLSearchParams();
       if (search.trim()) params.append('search', search.trim());
       if (statusFilter) params.append('status', statusFilter);
       if (purposeFilter) params.append('purpose', purposeFilter);
+      if (categoryFilter) params.append('category', categoryFilter);
+      if (subtypeFilter) params.append('subtype', subtypeFilter);
       if (purposeFilter === 'LAND' && landCategoryFilter) params.append('landCategory', landCategoryFilter);
+      if (customFieldFilter.trim()) params.append('customField', customFieldFilter.trim());
       if (sourceFilter) params.append('propertySource', sourceFilter);
       params.append('page', page.toString());
       params.append('limit', '15');
@@ -298,84 +443,242 @@ export const ListingsManagementPage = () => {
       />
 
       {/* Filter and Search Bar */}
-      <div className="bg-white p-3 sm:p-4 rounded-xl border border-slate-200 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-3">
-        <div className="flex-1 relative">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
-          <input
-            type="text"
-            placeholder="Search by title, locality, or RERA..."
-            value={searchInput}
-            onChange={(e) => setSearchInput(e.target.value)}
-            className="w-full pl-9 pr-3 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs font-medium text-slate-800 placeholder-slate-400 focus:outline-none focus:border-slate-400 focus:bg-white transition-colors"
-          />
-        </div>
+      <div className="bg-white p-3 sm:p-4 rounded-xl border border-slate-200 shadow-xs space-y-3">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div className="flex-1 relative">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+            <input
+              type="text"
+              placeholder="Search by title, locality, RERA, or custom field name..."
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+              className="w-full pl-9 pr-3 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs font-medium text-slate-800 placeholder-slate-400 focus:outline-none focus:border-slate-400 focus:bg-white transition-colors"
+            />
+          </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          {/* Status Filter */}
-          <select
-            value={statusFilter}
-            onChange={(e) => {
-              setStatusFilter(e.target.value);
-              setPage(1);
-            }}
-            className="py-1.5 px-2.5 rounded-lg border border-slate-200 text-xs font-medium text-slate-700 bg-slate-50 focus:bg-white outline-none"
-          >
-            <option value="">All Statuses</option>
-            <option value="LIVE">Live</option>
-            <option value="PENDING_REVIEW">Pending Review</option>
-            <option value="REJECTED">Rejected</option>
-            <option value="EXPIRED">Expired</option>
-            <option value="SOLD">Sold</option>
-            <option value="RENTED">Rented</option>
-            <option value="DRAFT">Draft</option>
-          </select>
-
-          {/* Transaction Type / Purpose Filter */}
-          <select
-            value={purposeFilter}
-            onChange={(e) => {
-              setPurposeFilter(e.target.value);
-              if (e.target.value !== 'LAND') setLandCategoryFilter('');
-              setPage(1);
-            }}
-            className="py-1.5 px-2.5 rounded-lg border border-slate-200 text-xs font-medium text-slate-700 bg-slate-50 focus:bg-white outline-none"
-          >
-            <option value="">Buy, Rent & Land</option>
-            <option value="BUY">Buy</option>
-            <option value="RENT">Rent</option>
-            <option value="LAND">Land</option>
-          </select>
-
-          {purposeFilter === 'LAND' && (
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Status Filter */}
             <select
-              value={landCategoryFilter}
+              value={statusFilter}
               onChange={(e) => {
-                setLandCategoryFilter(e.target.value);
+                setStatusFilter(e.target.value);
                 setPage(1);
               }}
-              className="py-1.5 px-2.5 rounded-lg border border-teal-200 text-xs font-semibold text-teal-800 bg-teal-50 outline-none"
+              className="py-1.5 px-2.5 rounded-lg border border-slate-200 text-xs font-medium text-slate-700 bg-slate-50 focus:bg-white outline-none"
             >
-              <option value="">All Land Classes</option>
-              <option value="COMMERCIAL">Commercial Land</option>
-              <option value="RESIDENTIAL">Residential Land</option>
-              <option value="AGRICULTURE">Agriculture Land</option>
+              <option value="">All Statuses</option>
+              <option value="LIVE">Live</option>
+              <option value="PENDING_REVIEW">Pending Review</option>
+              <option value="REJECTED">Rejected</option>
+              <option value="EXPIRED">Expired</option>
+              <option value="SOLD">Sold</option>
+              <option value="RENTED">Rented</option>
+              <option value="DRAFT">Draft</option>
             </select>
-          )}
 
-          {/* Property Ownership Source Filter */}
-          <select
-            value={sourceFilter}
-            onChange={(e) => {
-              setSourceFilter(e.target.value);
-              setPage(1);
-            }}
-            className="py-1.5 px-2.5 rounded-lg border border-slate-200 text-xs font-medium text-slate-700 bg-slate-50 focus:bg-white outline-none"
-          >
-            <option value="">All Sources</option>
-            <option value="COMPANY_OWNED">Company-Owned</option>
-            <option value="EXTERNAL_SOURCE">External Source</option>
-          </select>
+            {/* Transaction Type / Purpose Filter */}
+            <select
+              value={purposeFilter}
+              onChange={(e) => {
+                const nextTx = e.target.value;
+                setPurposeFilter(nextTx);
+                setCategoryFilter('');
+                setSubtypeFilter('');
+                if (nextTx !== 'LAND') setLandCategoryFilter('');
+                setPage(1);
+              }}
+              className="py-1.5 px-2.5 rounded-lg border border-slate-200 text-xs font-medium text-slate-700 bg-slate-50 focus:bg-white outline-none"
+            >
+              <option value="">Buy, Rent, Land &amp; Other</option>
+              <option value="BUY">Buy</option>
+              <option value="RENT">Rent</option>
+              <option value="LAND">Land</option>
+              <option value="OTHER">Other (Custom)</option>
+            </select>
+
+            {purposeFilter === 'LAND' ? (
+              <select
+                value={landCategoryFilter}
+                onChange={(e) => {
+                  setLandCategoryFilter(e.target.value);
+                  setSubtypeFilter('');
+                  setPage(1);
+                }}
+                className="py-1.5 px-2.5 rounded-lg border border-teal-200 text-xs font-semibold text-teal-800 bg-teal-50 outline-none"
+              >
+                <option value="">All Land Classes</option>
+                <option value="COMMERCIAL">Commercial Land</option>
+                <option value="RESIDENTIAL">Residential Land</option>
+                <option value="AGRICULTURE">Agriculture Land</option>
+              </select>
+            ) : (
+              <select
+                value={categoryFilter}
+                onChange={(e) => {
+                  setCategoryFilter(e.target.value);
+                  setSubtypeFilter('');
+                  setPage(1);
+                }}
+                className="py-1.5 px-2.5 rounded-lg border border-slate-200 text-xs font-medium text-slate-700 bg-slate-50 focus:bg-white outline-none"
+              >
+                <option value="">All Categories</option>
+                {(DYNAMIC_FILTER_MATRIX[purposeFilter === 'RENT' ? 'RENT' : (purposeFilter === 'OTHER' ? 'OTHER' : 'BUY')]?.categories || []).map((c) => (
+                  <option key={c.value} value={c.value}>
+                    {c.label}
+                  </option>
+                ))}
+              </select>
+            )}
+
+            {/* Subtype Filter (includes Other) */}
+            <select
+              value={subtypeFilter}
+              onChange={(e) => {
+                setSubtypeFilter(e.target.value);
+                setPage(1);
+              }}
+              className="py-1.5 px-2.5 rounded-lg border border-slate-200 text-xs font-medium text-slate-700 bg-slate-50 focus:bg-white outline-none"
+            >
+              <option value="">All Subtypes</option>
+              {(
+                DYNAMIC_FILTER_MATRIX[purposeFilter || 'BUY']?.subtypesByCategory?.[
+                  purposeFilter === 'LAND' ? (landCategoryFilter || '') : (categoryFilter || '')
+                ] ||
+                DYNAMIC_FILTER_MATRIX.OTHER.subtypesByCategory.RESIDENTIAL
+              ).map((st) => (
+                <option key={st.value} value={st.value}>
+                  {st.label}
+                </option>
+              ))}
+            </select>
+
+            {/* Property Ownership Source Filter */}
+            <select
+              value={sourceFilter}
+              onChange={(e) => {
+                setSourceFilter(e.target.value);
+                setPage(1);
+              }}
+              className="py-1.5 px-2.5 rounded-lg border border-slate-200 text-xs font-medium text-slate-700 bg-slate-50 focus:bg-white outline-none"
+            >
+              <option value="">All Sources</option>
+              <option value="COMPANY_OWNED">Company-Owned</option>
+              <option value="EXTERNAL_SOURCE">External Source</option>
+            </select>
+          </div>
         </div>
+
+        {(purposeFilter === 'OTHER' || categoryFilter === 'OTHER' || subtypeFilter === 'OTHER' || customFieldFilter) && (
+          <div className="pt-2.5 border-t border-slate-100 bg-teal-50/50 p-3 rounded-lg border border-teal-200 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[11px] font-bold text-teal-900 uppercase tracking-wide">
+                Target Field:{' '}
+                <span className="px-2 py-0.5 rounded bg-white border border-teal-200 text-teal-800 normal-case">
+                  {activeTargetScope === 'TRANSACTION'
+                    ? 'Transaction Type Tab (App + Filter)'
+                    : activeTargetScope === 'CATEGORY'
+                    ? `${activeTargetTx || 'All (Buy/Rent)'} → Category`
+                    : `${activeTargetTx || 'All (Buy/Rent)'} → ${activeTargetCategory || 'All Categories'} → Property Subtype`}
+                </span>
+              </span>
+            </div>
+            <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+              <div className="flex-1 flex items-center gap-2">
+                <span className="text-[11px] font-bold text-teal-900 whitespace-nowrap">
+                  Custom Option Name:
+                </span>
+                <input
+                  type="text"
+                  value={newCustomFieldOption || customFieldFilter}
+                  onChange={(e) => {
+                    setNewCustomFieldOption(e.target.value);
+                    setCustomFieldFilter(e.target.value);
+                    setPage(1);
+                  }}
+                  placeholder="Enter option name for this field (e.g. Lease, Studio Loft, NA Plot)..."
+                  className="flex-1 px-2.5 py-1.5 rounded-lg bg-white border border-teal-300 text-xs font-semibold text-slate-800 outline-none focus:border-teal-600"
+                />
+              </div>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  disabled={!((newCustomFieldOption || customFieldFilter).trim()) || saveCustomFilterOptionMutation.isPending}
+                  onClick={() => saveCustomFilterOptionMutation.mutate(newCustomFieldOption || customFieldFilter)}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-700 disabled:opacity-50 text-white text-xs font-bold transition cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Save Option to Field</span>
+                </button>
+                {customFieldFilter && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCustomFieldFilter('');
+                      setNewCustomFieldOption('');
+                      setPage(1);
+                    }}
+                    className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 text-xs font-semibold cursor-pointer"
+                  >
+                    Clear
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {(savedScopedOptions.length > 0 || allCustomFieldSuggestions.length > 0) && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-[10px] font-bold text-teal-800 uppercase">Saved Options (Shown in App Fields):</span>
+                {(savedScopedOptions.length > 0
+                  ? savedScopedOptions
+                  : allCustomFieldSuggestions.map((lbl) => ({ scope: 'CUSTOM', transactionType: '', category: '', label: lbl }))
+                ).map((item, idx) => {
+                  const lbl = item.label;
+                  const scopeTag =
+                    item.scope === 'TRANSACTION'
+                      ? 'Tx'
+                      : item.scope === 'CATEGORY'
+                      ? `${item.transactionType || 'Buy/Rent'} Cat`
+                      : item.scope === 'SUBTYPE'
+                      ? `${item.transactionType || 'All'}${item.category ? `/${item.category}` : ''} Type`
+                      : 'Custom';
+                  return (
+                    <span
+                      key={`${item.scope}-${item.transactionType}-${item.category}-${lbl}-${idx}`}
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold border transition ${
+                        customFieldFilter === lbl
+                          ? 'bg-teal-700 text-white border-teal-700'
+                          : 'bg-white text-teal-900 border-teal-200 hover:bg-teal-100'
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCustomFieldFilter(lbl);
+                          setNewCustomFieldOption(lbl);
+                          setPage(1);
+                        }}
+                        className="cursor-pointer"
+                      >
+                        {lbl}{' '}
+                        <span className="opacity-70 text-[9.5px]">({scopeTag})</span>
+                      </button>
+                      {item.scope !== 'CUSTOM' && (
+                        <button
+                          type="button"
+                          title="Remove saved option"
+                          onClick={() => removeCustomFilterOptionMutation.mutate(item)}
+                          className="ml-0.5 opacity-70 hover:opacity-100 text-[12px] leading-none cursor-pointer"
+                        >
+                          &times;
+                        </button>
+                      )}
+                    </span>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Table Container */}
@@ -460,9 +763,21 @@ export const ListingsManagementPage = () => {
                             {prop.title}
                           </Link>
                           <div className="flex flex-wrap items-center gap-1 text-[11px] text-slate-500">
-                            <span>{prop.transactionType === 'LAND' || prop.category === 'LAND' ? 'LAND' : prop.purpose}</span>
+                            <span>
+                              {prop.transactionType === 'OTHER'
+                                ? `OTHER${prop.customTransactionLabel ? ` (${prop.customTransactionLabel})` : ''}`
+                                : (prop.transactionType === 'LAND' || prop.category === 'LAND' ? 'LAND' : prop.purpose)}
+                            </span>
                             <span>&bull;</span>
-                            <span>{prop.landCategory ? `${prop.landCategory} LAND` : prop.subtype}</span>
+                            <span>
+                              {prop.landCategory
+                                ? `${prop.landCategory} LAND`
+                                : (prop.subtype === 'OTHER' && prop.customSubtypeLabel
+                                    ? prop.customSubtypeLabel
+                                    : (prop.category === 'OTHER' && prop.customCategoryLabel
+                                        ? prop.customCategoryLabel
+                                        : prop.subtype))}
+                            </span>
                             {prop.category !== 'LAND' && prop.transactionType !== 'LAND' && prop.bedrooms > 0 ? (
                               <span>&bull; {prop.bedrooms} BHK</span>
                             ) : (

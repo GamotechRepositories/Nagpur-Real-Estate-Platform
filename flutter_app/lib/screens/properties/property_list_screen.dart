@@ -35,6 +35,7 @@ class _PropertyListScreenState extends State<PropertyListScreen> {
     String tempBudget = prov.selectedBudget;
     String tempBeds = prov.selectedBedrooms;
     String tempArea = prov.selectedAreaRange;
+    final txTabs = prov.transactionTabs;
 
     showModalBottomSheet(
       context: context,
@@ -48,13 +49,26 @@ class _PropertyListScreenState extends State<PropertyListScreen> {
         return StatefulBuilder(
           builder: (ctx, setModalState) {
             final isLand = tempTab == 'Land';
-            final categories = ZameenFormats.categoriesForTab(tempTab);
-            final safeCategory = categories.any((c) => c.value == tempCategory) ? tempCategory : '';
-            final types = ZameenFormats.propertyTypesForFilter(tempTab, safeCategory);
-            final safeType = types.any((t) => t.value == tempType) ? tempType : '';
+            final categories = ZameenFormats.categoriesForTab(
+              tempTab,
+              scopedOptions: prov.scopedFilterOptions,
+            );
+            final safeCategory = categories.any((c) => c.value == tempCategory)
+                ? tempCategory
+                : categories.first.value;
+            final types = ZameenFormats.propertyTypesForFilter(
+              tempTab,
+              safeCategory,
+              scopedOptions: prov.scopedFilterOptions,
+            );
+            final safeType = types.any((t) => t.value == tempType)
+                ? tempType
+                : types.first.value;
             final budgets = ZameenFormats.budgetOptionsForTab(tempTab);
-            final safeBudget = budgets.any((b) => b.value == tempBudget) ? tempBudget : '';
-            final showBhk = !isLand && safeCategory != 'COMMERCIAL';
+            final safeBudget = budgets.any((b) => b.value == tempBudget)
+                ? tempBudget
+                : budgets.first.value;
+            final showBhk = !isLand && safeCategory != 'COMMERCIAL' && safeCategory != 'LAND';
 
             final bottomNavPadding = MediaQuery.of(ctx).padding.bottom;
             final keyboardPadding = MediaQuery.of(ctx).viewInsets.bottom;
@@ -101,40 +115,38 @@ class _PropertyListScreenState extends State<PropertyListScreen> {
                   ),
                   const SizedBox(height: 10),
 
-                  // Transaction Type Tabs
-                  Row(
-                    children: ['Buy', 'Rent', 'Land'].map((tab) {
+                  // Transaction Type Tabs (Buy / Rent / Land + Admin Transaction Options)
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: txTabs.map((tab) {
                       final active = tempTab == tab;
-                      return Expanded(
-                        child: GestureDetector(
-                          onTap: () {
-                            setModalState(() {
-                              tempTab = tab;
-                              tempCategory = '';
-                              tempType = '';
-                              tempBudget = '';
-                              tempBeds = '';
-                              tempArea = '';
-                            });
-                          },
-                          child: Container(
-                            margin: const EdgeInsets.only(right: 6),
-                            padding: const EdgeInsets.symmetric(vertical: 8),
-                            decoration: BoxDecoration(
-                              color: active ? AppColors.primaryGreen : AppColors.lightGrey,
-                              borderRadius: BorderRadius.circular(8),
-                              border: Border.all(
-                                color: active ? AppColors.primaryGreen : AppColors.borderGrey,
-                              ),
+                      return GestureDetector(
+                        onTap: () {
+                          setModalState(() {
+                            tempTab = tab;
+                            tempCategory = '';
+                            tempType = '';
+                            tempBudget = '';
+                            tempBeds = '';
+                            tempArea = '';
+                          });
+                        },
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                          decoration: BoxDecoration(
+                            color: active ? AppColors.primaryGreen : AppColors.lightGrey,
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(
+                              color: active ? AppColors.primaryGreen : AppColors.borderGrey,
                             ),
-                            alignment: Alignment.center,
-                            child: Text(
-                              tab,
-                              style: GoogleFonts.inter(
-                                fontSize: 12,
-                                fontWeight: FontWeight.bold,
-                                color: active ? Colors.white : AppColors.primaryText,
-                              ),
+                          ),
+                          child: Text(
+                            tab,
+                            style: GoogleFonts.inter(
+                              fontSize: 12,
+                              fontWeight: FontWeight.bold,
+                              color: active ? Colors.white : AppColors.primaryText,
                             ),
                           ),
                         ),
@@ -275,6 +287,7 @@ class _PropertyListScreenState extends State<PropertyListScreen> {
                         locality: tempLocality == 'All Localities' ? '' : tempLocality,
                         category: safeCategory,
                         propertyType: safeType,
+                        customField: '',
                         budget: safeBudget,
                         bedrooms: showBhk ? tempBeds : '',
                         areaRange: showBhk ? '' : tempArea,
@@ -312,9 +325,11 @@ class _PropertyListScreenState extends State<PropertyListScreen> {
             ? (prov.selectedCategory.isNotEmpty
                 ? '${prov.selectedCategory} Land in Nagpur'
                 : 'Land (Commercial, Residential & Agriculture)')
-            : prov.selectedCategory == 'COMMERCIAL'
-                ? 'Commercial Properties'
-                : 'Flats & Homes for Buy';
+            : prov.activeTab != 'Buy'
+                ? '${prov.activeTab} Properties in Nagpur'
+                : prov.selectedCategory == 'COMMERCIAL'
+                    ? 'Commercial Properties'
+                    : 'Flats & Homes for Buy';
 
     return Scaffold(
       backgroundColor: AppColors.mainBackground,

@@ -46,17 +46,35 @@ export const DYNAMIC_FILTER_MATRIX = {
     categories: [
       { value: 'RESIDENTIAL', label: 'Residential' },
       { value: 'COMMERCIAL', label: 'Commercial' },
+      { value: 'OTHER', label: 'Other (Custom)' },
     ],
     subtypesByCategory: {
+      '': [
+        { value: 'FLAT', label: 'Apartment / Flat' },
+        { value: 'HOUSE_VILLA', label: 'Independent House / Villa' },
+        { value: 'PENTHOUSE', label: 'Penthouse' },
+        { value: 'COMMERCIAL_SHOP', label: 'Shop / Showroom' },
+        { value: 'COMMERCIAL_OFFICE', label: 'Office Space' },
+        { value: 'WAREHOUSE', label: 'Warehouse / Godown' },
+        { value: 'OTHER', label: 'Other (Custom)' },
+      ],
       RESIDENTIAL: [
         { value: 'FLAT', label: 'Apartment / Flat' },
         { value: 'HOUSE_VILLA', label: 'Independent House / Villa' },
         { value: 'PENTHOUSE', label: 'Penthouse' },
+        { value: 'OTHER', label: 'Other (Custom)' },
       ],
       COMMERCIAL: [
         { value: 'COMMERCIAL_SHOP', label: 'Shop / Showroom' },
         { value: 'COMMERCIAL_OFFICE', label: 'Office Space' },
         { value: 'OFFICE', label: 'Corporate Office' },
+        { value: 'WAREHOUSE', label: 'Warehouse / Godown' },
+        { value: 'OTHER', label: 'Other (Custom)' },
+      ],
+      OTHER: [
+        { value: 'OTHER', label: 'Other (Custom)' },
+        { value: 'FLAT', label: 'Apartment / Flat' },
+        { value: 'COMMERCIAL_SHOP', label: 'Shop / Showroom' },
         { value: 'WAREHOUSE', label: 'Warehouse / Godown' },
       ],
     },
@@ -66,16 +84,34 @@ export const DYNAMIC_FILTER_MATRIX = {
     categories: [
       { value: 'RESIDENTIAL', label: 'Residential' },
       { value: 'COMMERCIAL', label: 'Commercial' },
+      { value: 'OTHER', label: 'Other (Custom)' },
     ],
     subtypesByCategory: {
+      '': [
+        { value: 'FLAT', label: 'Apartment / Flat' },
+        { value: 'HOUSE_VILLA', label: 'Independent House / Villa' },
+        { value: 'PENTHOUSE', label: 'Penthouse' },
+        { value: 'COMMERCIAL_SHOP', label: 'Shop / Showroom' },
+        { value: 'COMMERCIAL_OFFICE', label: 'Office Space' },
+        { value: 'WAREHOUSE', label: 'Warehouse / Godown' },
+        { value: 'OTHER', label: 'Other (Custom)' },
+      ],
       RESIDENTIAL: [
         { value: 'FLAT', label: 'Apartment / Flat' },
         { value: 'HOUSE_VILLA', label: 'Independent House / Villa' },
         { value: 'PENTHOUSE', label: 'Penthouse' },
+        { value: 'OTHER', label: 'Other (Custom)' },
       ],
       COMMERCIAL: [
         { value: 'COMMERCIAL_SHOP', label: 'Shop / Showroom' },
         { value: 'COMMERCIAL_OFFICE', label: 'Office Space' },
+        { value: 'WAREHOUSE', label: 'Warehouse / Godown' },
+        { value: 'OTHER', label: 'Other (Custom)' },
+      ],
+      OTHER: [
+        { value: 'OTHER', label: 'Other (Custom)' },
+        { value: 'FLAT', label: 'Apartment / Flat' },
+        { value: 'COMMERCIAL_SHOP', label: 'Shop / Showroom' },
         { value: 'WAREHOUSE', label: 'Warehouse / Godown' },
       ],
     },
@@ -89,14 +125,66 @@ export const DYNAMIC_FILTER_MATRIX = {
       { value: 'AGRICULTURE', label: 'Agriculture Land' },
     ],
     subtypesByCategory: {
-      COMMERCIAL: [{ value: 'COMMERCIAL_PLOT', label: 'Commercial Land / Plot' }],
+      '': [
+        { value: 'COMMERCIAL_PLOT', label: 'Commercial Land / Plot' },
+        { value: 'RESIDENTIAL_PLOT', label: 'Residential Land / Plot' },
+        { value: 'AGRICULTURAL_LAND', label: 'Agricultural Land' },
+        { value: 'OTHER', label: 'Other Custom Land' },
+      ],
+      COMMERCIAL: [
+        { value: 'COMMERCIAL_PLOT', label: 'Commercial Land / Plot' },
+        { value: 'OTHER', label: 'Other Custom Commercial Land' },
+      ],
       RESIDENTIAL: [
         { value: 'RESIDENTIAL_PLOT', label: 'Residential Land / Plot' },
         { value: 'PLOT', label: 'Plotted Layout' },
+        { value: 'OTHER', label: 'Other Custom Residential Land' },
       ],
       AGRICULTURE: [
         { value: 'AGRICULTURAL_LAND', label: 'Agricultural Land' },
         { value: 'FARM_LAND', label: 'Farm Land' },
+        { value: 'OTHER', label: 'Other Custom Agri Land' },
+      ],
+    },
+  },
+  OTHER: {
+    label: 'Other (Custom)',
+    categories: [
+      { value: 'RESIDENTIAL', label: 'Residential' },
+      { value: 'COMMERCIAL', label: 'Commercial' },
+      { value: 'LAND', label: 'Land' },
+      { value: 'OTHER', label: 'Other (Custom)' },
+    ],
+    subtypesByCategory: {
+      '': [
+        { value: 'FLAT', label: 'Apartment / Flat' },
+        { value: 'HOUSE_VILLA', label: 'Independent House / Villa' },
+        { value: 'PENTHOUSE', label: 'Penthouse' },
+        { value: 'COMMERCIAL_SHOP', label: 'Shop / Showroom' },
+        { value: 'COMMERCIAL_OFFICE', label: 'Office Space' },
+        { value: 'WAREHOUSE', label: 'Warehouse / Godown' },
+        { value: 'OTHER', label: 'Other (Custom)' },
+      ],
+      RESIDENTIAL: [
+        { value: 'OTHER', label: 'Other (Custom)' },
+        { value: 'FLAT', label: 'Apartment / Flat' },
+        { value: 'HOUSE_VILLA', label: 'Independent House / Villa' },
+        { value: 'PENTHOUSE', label: 'Penthouse' },
+      ],
+      COMMERCIAL: [
+        { value: 'OTHER', label: 'Other (Custom)' },
+        { value: 'COMMERCIAL_SHOP', label: 'Shop / Showroom' },
+        { value: 'COMMERCIAL_OFFICE', label: 'Office Space' },
+        { value: 'WAREHOUSE', label: 'Warehouse / Godown' },
+      ],
+      LAND: [
+        { value: 'OTHER', label: 'Other Custom Land' },
+        { value: 'COMMERCIAL_PLOT', label: 'Commercial Land / Plot' },
+        { value: 'RESIDENTIAL_PLOT', label: 'Residential Land / Plot' },
+        { value: 'AGRICULTURAL_LAND', label: 'Agricultural Land' },
+      ],
+      OTHER: [
+        { value: 'OTHER', label: 'Other (Custom)' },
       ],
     },
   },

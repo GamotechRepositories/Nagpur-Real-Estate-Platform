@@ -123,11 +123,14 @@ class _PostPropertyScreenState extends State<PostPropertyScreen> {
 
   // Step 1: Role & Basic Information
   final _titleController = TextEditingController(text: '3 BHK Luxury Apartment');
-  String _transactionType = 'BUY'; // 'BUY' | 'RENT' | 'LAND'
-  String _purpose = 'BUY'; // 'BUY' | 'RENT'
-  String _category = 'RESIDENTIAL'; // 'RESIDENTIAL' | 'COMMERCIAL' | 'LAND'
+  String _transactionType = 'BUY'; // 'BUY' | 'RENT' | 'LAND' | 'OTHER'
+  String _customTransactionLabel = '';
+  String _purpose = 'BUY'; // 'BUY' | 'RENT' | 'OTHER'
+  String _category = 'RESIDENTIAL'; // 'RESIDENTIAL' | 'COMMERCIAL' | 'LAND' | 'OTHER'
+  String _customCategoryLabel = '';
   String _landCategory = 'COMMERCIAL'; // 'COMMERCIAL' | 'RESIDENTIAL' | 'AGRICULTURE'
   String _subtype = 'FLAT'; // dynamically filtered by transaction & category
+  String _customSubtypeLabel = '';
   String _propertySource = 'EXTERNAL_SOURCE'; // 'COMPANY_OWNED' | 'EXTERNAL_SOURCE'
   final _extSourceNameController = TextEditingController();
   final _extSellerEntityController = TextEditingController();
@@ -255,6 +258,9 @@ class _PostPropertyScreenState extends State<PostPropertyScreen> {
   }
 
   Future<void> _fetchProjects() async {
+    if (mounted) {
+      Provider.of<PropertyProvider>(context, listen: false).refreshCustomFilterFormats();
+    }
     try {
       final res = await ApiClient().dio.get('/projects?limit=100');
       final rawList = res.data?['data'] as List<dynamic>? ?? [];
@@ -656,15 +662,20 @@ class _PostPropertyScreenState extends State<PostPropertyScreen> {
         ? _descController.text.trim()
         : '$cleanTitle located in $_localityName, Nagpur.';
 
-    final isLandMode = _transactionType == 'LAND' || _category == 'LAND';
+    final isOtherMode = _transactionType == 'OTHER';
+    final isLandMode = !isOtherMode && (_transactionType == 'LAND' || _category == 'LAND');
     // Matches Admin AddPropertyPage.jsx payload + Mandatory Docs & 7-Day SLA
     final payload = {
       'title': cleanTitle,
-      'transactionType': isLandMode ? 'LAND' : _transactionType,
-      'purpose': isLandMode ? 'BUY' : _purpose,
+      'transactionType': isOtherMode ? 'OTHER' : (isLandMode ? 'LAND' : _transactionType),
+      'purpose': isOtherMode ? 'OTHER' : (isLandMode ? 'BUY' : _purpose),
       'category': isLandMode ? 'LAND' : _category,
-      'landCategory': isLandMode ? _landCategory : '',
+      'landCategory': (isLandMode || _category == 'LAND') ? _landCategory : '',
       'subtype': _subtype,
+      'customTransactionLabel': _customTransactionLabel.trim(),
+      'customCategoryLabel': _customCategoryLabel.trim(),
+      'customSubtypeLabel': _customSubtypeLabel.trim(),
+      'customFields': const <Map<String, String>>[],
       'propertySource': _propertySource,
       'externalSourceDetails': {
         'sourceName': _extSourceNameController.text.trim(),
@@ -1204,154 +1215,207 @@ class _PostPropertyScreenState extends State<PostPropertyScreen> {
           const SizedBox(height: 16),
 
           // Transaction Type & Dynamic Category (2 Columns)
-          Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _buildFieldLabel('Transaction Type *'),
-                    const SizedBox(height: 6),
-                    DropdownButtonFormField<String>(
-                      value: _transactionType,
-                      isExpanded: true,
-                      decoration: _inputDecoration(''),
-                      items: const [
-                        DropdownMenuItem(value: 'BUY', child: Text('Buy / Sell')),
-                        DropdownMenuItem(value: 'RENT', child: Text('Rent / Lease')),
-                        DropdownMenuItem(value: 'LAND', child: Text('Land')),
-                      ],
-                      onChanged: (v) {
-                        final tx = v ?? 'BUY';
-                        setState(() {
-                          _transactionType = tx;
-                          _purpose = tx == 'RENT' ? 'RENT' : 'BUY';
-                          if (tx == 'LAND') {
-                            _category = 'LAND';
-                            _landCategory = 'COMMERCIAL';
-                            _subtype = 'COMMERCIAL_PLOT';
-                            _bedrooms = 0;
-                          } else {
-                            if (_category == 'LAND') _category = 'RESIDENTIAL';
-                            _subtype = _category == 'COMMERCIAL' ? 'COMMERCIAL_SHOP' : 'FLAT';
-                          }
-                        });
-                      },
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _buildFieldLabel(
-                      _transactionType == 'LAND' ? 'Land Category (3 Only) *' : 'Category *',
-                    ),
-                    const SizedBox(height: 6),
-                    if (_transactionType == 'LAND')
-                      DropdownButtonFormField<String>(
-                        value: _landCategory,
-                        isExpanded: true,
-                        decoration: _inputDecoration(''),
-                        items: ZameenFormats.landClassifications
-                            .map((c) => DropdownMenuItem(value: c.value, child: Text(c.label)))
-                            .toList(),
-                        onChanged: (v) {
-                          final lc = v ?? 'COMMERCIAL';
-                          setState(() {
-                            _landCategory = lc;
-                            _subtype = lc == 'AGRICULTURE'
-                                ? 'AGRICULTURAL_LAND'
-                                : lc == 'RESIDENTIAL'
-                                    ? 'RESIDENTIAL_PLOT'
-                                    : 'COMMERCIAL_PLOT';
-                            _bedrooms = 0;
-                          });
-                        },
-                      )
-                    else
-                      DropdownButtonFormField<String>(
-                        value: _category == 'LAND' ? 'RESIDENTIAL' : _category,
-                        isExpanded: true,
-                        decoration: _inputDecoration(''),
-                        items: const [
-                          DropdownMenuItem(value: 'RESIDENTIAL', child: Text('Residential')),
-                          DropdownMenuItem(value: 'COMMERCIAL', child: Text('Commercial')),
-                        ],
-                        onChanged: (v) {
-                          final c = v ?? 'RESIDENTIAL';
-                          setState(() {
-                            _category = c;
-                            _subtype = c == 'COMMERCIAL' ? 'COMMERCIAL_SHOP' : 'FLAT';
-                          });
-                        },
-                      ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
+          Builder(
+            builder: (_) {
+              final propProv = Provider.of<PropertyProvider>(context);
+              final scoped = propProv.scopedFilterOptions;
+              final txTabs = ZameenFormats.transactionTabs(scoped);
+              final uiTxValue = _transactionType == 'OTHER' && _customTransactionLabel.isNotEmpty
+                  ? '${ZameenFormats.customOptionPrefix}$_customTransactionLabel'
+                  : _transactionType;
+              final txItems = txTabs.map((t) {
+                final isBase = t == 'Buy' || t == 'Rent' || t == 'Land';
+                final val = isBase
+                    ? t.toUpperCase()
+                    : '${ZameenFormats.customOptionPrefix}$t';
+                final label = t == 'Buy'
+                    ? 'Buy / Sell'
+                    : (t == 'Rent' ? 'Rent / Lease' : t);
+                return DropdownMenuItem(value: val, child: Text(label, overflow: TextOverflow.ellipsis));
+              }).toList();
+              final safeTxVal = txItems.any((i) => i.value == uiTxValue)
+                  ? uiTxValue
+                  : txItems.first.value!;
 
-          // Subtype & Condition (2 Columns)
-          Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _buildFieldLabel('Property Subtype *'),
-                    const SizedBox(height: 6),
-                    Builder(
-                      builder: (_) {
-                        final subtypes = ZameenFormats.propertyTypesForFilter(
-                          _transactionType == 'LAND' ? 'Land' : (_transactionType == 'RENT' ? 'Rent' : 'Buy'),
-                          _transactionType == 'LAND' ? _landCategory : _category,
-                        ).where((e) => e.value.isNotEmpty).toList();
-                        final safeSub = subtypes.any((s) => s.value == _subtype)
-                            ? _subtype
-                            : subtypes.first.value;
-                        return DropdownButtonFormField<String>(
-                          value: safeSub,
-                          isExpanded: true,
-                          decoration: _inputDecoration(''),
-                          items: subtypes
-                              .map((s) => DropdownMenuItem(value: s.value, child: Text(s.label)))
-                              .toList(),
-                          onChanged: (v) {
-                            if (v != null) setState(() => _subtype = v);
-                          },
-                        );
-                      },
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _buildFieldLabel('Property Condition'),
-                    const SizedBox(height: 6),
-                    DropdownButtonFormField<String>(
-                      value: _condition,
-                      isExpanded: true,
-                      decoration: _inputDecoration(''),
-                      items: const [
-                        DropdownMenuItem(value: 'Ready to Move', child: Text('Ready to Move')),
-                        DropdownMenuItem(value: 'Under Construction', child: Text('Under Construction')),
-                        DropdownMenuItem(value: 'New Launch', child: Text('New Launch')),
-                        DropdownMenuItem(value: 'Resale', child: Text('Resale')),
-                      ],
-                      onChanged: (v) => setState(() => _condition = v ?? 'Ready to Move'),
-                    ),
-                  ],
-                ),
-              ),
-            ],
+              final activeUiTab = _transactionType == 'LAND'
+                  ? 'Land'
+                  : (_transactionType == 'OTHER' && _customTransactionLabel.isNotEmpty
+                      ? _customTransactionLabel
+                      : (_transactionType == 'RENT' ? 'Rent' : 'Buy'));
+
+              final uiCats = ZameenFormats.categoriesForTab(
+                activeUiTab,
+                scopedOptions: scoped,
+                includeAll: false,
+              );
+              final rawCatVal = _transactionType == 'LAND'
+                  ? _landCategory
+                  : (_category == 'OTHER' && _customCategoryLabel.isNotEmpty
+                      ? '${ZameenFormats.customOptionPrefix}$_customCategoryLabel'
+                      : _category);
+              final safeCatVal = uiCats.any((c) => c.value == rawCatVal)
+                  ? rawCatVal
+                  : uiCats.first.value;
+
+              final uiSubs = ZameenFormats.propertyTypesForFilter(
+                activeUiTab,
+                safeCatVal,
+                scopedOptions: scoped,
+                includeAll: false,
+              );
+              final rawSubVal = _subtype == 'OTHER' && _customSubtypeLabel.isNotEmpty
+                  ? '${ZameenFormats.customOptionPrefix}$_customSubtypeLabel'
+                  : _subtype;
+              final safeSubVal = uiSubs.any((s) => s.value == rawSubVal)
+                  ? rawSubVal
+                  : uiSubs.first.value;
+
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            _buildFieldLabel('Transaction Type *'),
+                            const SizedBox(height: 6),
+                            DropdownButtonFormField<String>(
+                              value: safeTxVal,
+                              isExpanded: true,
+                              decoration: _inputDecoration(''),
+                              items: txItems,
+                              onChanged: (v) {
+                                final picked = v ?? 'BUY';
+                                final customTx = ZameenFormats.extractCustomLabel(picked);
+                                final nextTx = customTx != null ? 'OTHER' : picked;
+                                final nextTab = customTx ?? (nextTx == 'LAND' ? 'Land' : (nextTx == 'RENT' ? 'Rent' : 'Buy'));
+                                final nextCats = ZameenFormats.categoriesForTab(nextTab, scopedOptions: scoped, includeAll: false);
+                                final firstCat = nextCats.first.value;
+                                final parsedFirstCat = ZameenFormats.extractCustomLabel(firstCat);
+                                final nextSubs = ZameenFormats.propertyTypesForFilter(nextTab, firstCat, scopedOptions: scoped, includeAll: false);
+                                final firstSub = nextSubs.first.value;
+                                final parsedFirstSub = ZameenFormats.extractCustomLabel(firstSub);
+
+                                setState(() {
+                                  _transactionType = nextTx;
+                                  _customTransactionLabel = customTx ?? '';
+                                  _purpose = nextTx == 'OTHER' ? 'OTHER' : (nextTx == 'RENT' ? 'RENT' : 'BUY');
+                                  if (nextTx == 'LAND') {
+                                    _category = 'LAND';
+                                    _customCategoryLabel = '';
+                                    _landCategory = firstCat;
+                                    _bedrooms = 0;
+                                  } else {
+                                    _category = parsedFirstCat != null ? 'OTHER' : firstCat;
+                                    _customCategoryLabel = parsedFirstCat ?? '';
+                                  }
+                                  _subtype = parsedFirstSub != null ? 'OTHER' : firstSub;
+                                  _customSubtypeLabel = parsedFirstSub ?? '';
+                                });
+                              },
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            _buildFieldLabel(
+                              _transactionType == 'LAND' ? 'Land Category (3 Only) *' : 'Category *',
+                            ),
+                            const SizedBox(height: 6),
+                            DropdownButtonFormField<String>(
+                              value: safeCatVal,
+                              isExpanded: true,
+                              decoration: _inputDecoration(''),
+                              items: uiCats
+                                  .map((c) => DropdownMenuItem(value: c.value, child: Text(c.label, overflow: TextOverflow.ellipsis)))
+                                  .toList(),
+                              onChanged: (v) {
+                                final nextCat = v ?? safeCatVal;
+                                final parsedCat = ZameenFormats.extractCustomLabel(nextCat);
+                                final nextSubs = ZameenFormats.propertyTypesForFilter(activeUiTab, nextCat, scopedOptions: scoped, includeAll: false);
+                                final firstSub = nextSubs.first.value;
+                                final parsedSub = ZameenFormats.extractCustomLabel(firstSub);
+                                setState(() {
+                                  if (_transactionType == 'LAND') {
+                                    _landCategory = nextCat;
+                                    _bedrooms = 0;
+                                  } else {
+                                    _category = parsedCat != null ? 'OTHER' : nextCat;
+                                    _customCategoryLabel = parsedCat ?? '';
+                                  }
+                                  _subtype = parsedSub != null ? 'OTHER' : firstSub;
+                                  _customSubtypeLabel = parsedSub ?? '';
+                                });
+                              },
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+
+                  // Subtype & Condition (2 Columns)
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            _buildFieldLabel('Property Subtype *'),
+                            const SizedBox(height: 6),
+                            DropdownButtonFormField<String>(
+                              value: safeSubVal,
+                              isExpanded: true,
+                              decoration: _inputDecoration(''),
+                              items: uiSubs
+                                  .map((s) => DropdownMenuItem(value: s.value, child: Text(s.label, overflow: TextOverflow.ellipsis)))
+                                  .toList(),
+                              onChanged: (v) {
+                                if (v == null) return;
+                                final parsedSub = ZameenFormats.extractCustomLabel(v);
+                                setState(() {
+                                  _subtype = parsedSub != null ? 'OTHER' : v;
+                                  _customSubtypeLabel = parsedSub ?? '';
+                                });
+                              },
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            _buildFieldLabel('Property Condition'),
+                            const SizedBox(height: 6),
+                            DropdownButtonFormField<String>(
+                              value: _condition,
+                              isExpanded: true,
+                              decoration: _inputDecoration(''),
+                              items: const [
+                                DropdownMenuItem(value: 'Ready to Move', child: Text('Ready to Move')),
+                                DropdownMenuItem(value: 'Under Construction', child: Text('Under Construction')),
+                                DropdownMenuItem(value: 'New Launch', child: Text('New Launch')),
+                                DropdownMenuItem(value: 'Resale', child: Text('Resale')),
+                              ],
+                              onChanged: (v) => setState(() => _condition = v ?? 'Ready to Move'),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              );
+            },
           ),
           const SizedBox(height: 16),
 

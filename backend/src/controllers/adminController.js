@@ -437,8 +437,10 @@ const getAllListings = async (req, res, next) => {
       purpose,
       transactionType,
       category,
+      subtype,
       landCategory,
       propertySource,
+      customField,
       locality,
       search,
       page = 1,
@@ -449,33 +451,54 @@ const getAllListings = async (req, res, next) => {
     const skip = (pageNumber - 1) * pageSize;
 
     const filter = {};
+    const andConditions = [];
     if (status) filter.status = status;
-    if (purpose === 'LAND' || transactionType === 'LAND') {
-      filter.$or = [{ category: 'LAND' }, { transactionType: 'LAND' }];
-    } else if (purpose) {
-      filter.purpose = purpose;
+    const txFilter = (transactionType || purpose || '').toUpperCase();
+    if (txFilter === 'LAND') {
+      andConditions.push({ $or: [{ category: 'LAND' }, { transactionType: 'LAND' }] });
+    } else if (txFilter === 'OTHER') {
+      andConditions.push({ $or: [{ transactionType: 'OTHER' }, { purpose: 'OTHER' }] });
+    } else if (txFilter === 'BUY' || txFilter === 'RENT') {
+      filter.purpose = txFilter;
     }
-    if (category) filter.category = category;
-    if (landCategory) filter.landCategory = landCategory;
+    if (category) filter.category = category.toUpperCase();
+    if (subtype) filter.subtype = subtype.toUpperCase();
+    if (landCategory) filter.landCategory = landCategory.toUpperCase();
     if (propertySource) filter.propertySource = propertySource;
     if (locality) filter.localityName = { $regex: new RegExp(locality, 'i') };
-    if (search) {
-      const searchCond = [
-        { title: { $regex: search, $options: 'i' } },
-        { localityName: { $regex: search, $options: 'i' } },
-      ];
-      if (filter.$or) {
-        filter.$and = [{ $or: filter.$or }, { $or: searchCond }];
-        delete filter.$or;
-      } else {
-        filter.$or = searchCond;
-      }
+    if (customField && customField.trim()) {
+      const cf = customField.trim();
+      andConditions.push({
+        $or: [
+          { customTransactionLabel: { $regex: cf, $options: 'i' } },
+          { customCategoryLabel: { $regex: cf, $options: 'i' } },
+          { customSubtypeLabel: { $regex: cf, $options: 'i' } },
+          { 'customFields.label': { $regex: cf, $options: 'i' } },
+          { 'customFields.value': { $regex: cf, $options: 'i' } },
+        ],
+      });
+    }
+    if (search && search.trim()) {
+      const q = search.trim();
+      andConditions.push({
+        $or: [
+          { title: { $regex: q, $options: 'i' } },
+          { localityName: { $regex: q, $options: 'i' } },
+          { customTransactionLabel: { $regex: q, $options: 'i' } },
+          { customCategoryLabel: { $regex: q, $options: 'i' } },
+          { customSubtypeLabel: { $regex: q, $options: 'i' } },
+          { 'customFields.label': { $regex: q, $options: 'i' } },
+        ],
+      });
+    }
+    if (andConditions.length > 0) {
+      filter.$and = andConditions;
     }
 
     const [listings, totalCount] = await Promise.all([
       Property.find(filter)
         .select(
-          'title slug price priceUnit areaSqFt areaUnit carpetAreaSqFt builtUpAreaSqFt plotAreaSqFt roadWidthFt bedrooms bathrooms subtype purpose transactionType category landCategory propertySource externalSourceDetails documents surveyNumber approvedBy ownershipType status isVerified isFeatured coverImage images localityName reraNumber address pincode description verificationPeriodDays verificationStage verificationSubmittedAt verificationDeadline expiresAt createdAt owner assignedAgent assignedAgents project clientSellerDetails'
+          'title slug price priceUnit areaSqFt areaUnit carpetAreaSqFt builtUpAreaSqFt plotAreaSqFt roadWidthFt bedrooms bathrooms subtype purpose transactionType customTransactionLabel category customCategoryLabel customSubtypeLabel customFields landCategory propertySource externalSourceDetails documents surveyNumber approvedBy ownershipType status isVerified isFeatured coverImage images localityName reraNumber address pincode description verificationPeriodDays verificationStage verificationSubmittedAt verificationDeadline expiresAt createdAt owner assignedAgent assignedAgents project clientSellerDetails'
         )
         .populate('owner', 'name phone email role')
         .populate('assignedAgent', 'name phone role email')
@@ -897,7 +920,53 @@ const updateSettings = async (req, res, next) => {
       settings.leadRouting = { ...(settings.leadRouting?.toObject?.() || {}), ...req.body.leadRouting };
     }
     if (req.body.listingConfig) {
-      settings.listingConfig = { ...(settings.listingConfig?.toObject?.() || {}), ...req.body.listingConfig };
+      const existingListingConfig = settings.listingConfig?.toObject?.() || {};
+      const incomingListingConfig = req.body.listingConfig;
+      const prevCustom = existingListingConfig.customFilterOptions || {};
+      const nextCustom = incomingListingConfig.customFilterOptions;
+      let mergedCustom = prevCustom;
+      if (nextCustom) {
+        const cleanStrArr = (arr) =>
+          Array.from(new Set((arr || []).map((s) => (s || '').toString().trim()).filter(Boolean)));
+        let scopedOptions = Array.isArray(prevCustom.scopedOptions) ? [...prevCustom.scopedOptions] : [];
+        if (Array.isArray(nextCustom.scopedOptions)) {
+          const seen = new Set();
+          scopedOptions = [];
+          for (const item of nextCustom.scopedOptions) {
+            const label = (item?.label || '').toString().trim();
+            const scope = ['TRANSACTION', 'CATEGORY', 'SUBTYPE'].includes((item?.scope || '').toUpperCase())
+              ? item.scope.toUpperCase()
+              : '';
+            if (!label || !scope) continue;
+            const tx = (item?.transactionType || '').toString().trim().toUpperCase();
+            const cat = (item?.category || '').toString().trim().toUpperCase();
+            const key = `${scope}|${tx}|${cat}|${label.toLowerCase()}`;
+            if (!seen.has(key)) {
+              seen.add(key);
+              scopedOptions.push({ scope, transactionType: tx, category: cat, label });
+            }
+          }
+        }
+        mergedCustom = {
+          ...prevCustom,
+          ...nextCustom,
+          otherTransactionFields: nextCustom.otherTransactionFields !== undefined
+            ? cleanStrArr(nextCustom.otherTransactionFields)
+            : cleanStrArr(prevCustom.otherTransactionFields),
+          otherCategoryFields: nextCustom.otherCategoryFields !== undefined
+            ? cleanStrArr(nextCustom.otherCategoryFields)
+            : cleanStrArr(prevCustom.otherCategoryFields),
+          otherSubtypeFields: nextCustom.otherSubtypeFields !== undefined
+            ? cleanStrArr(nextCustom.otherSubtypeFields)
+            : cleanStrArr(prevCustom.otherSubtypeFields),
+          scopedOptions,
+        };
+      }
+      settings.listingConfig = {
+        ...existingListingConfig,
+        ...incomingListingConfig,
+        customFilterOptions: mergedCustom,
+      };
     }
     if (req.body.contacts) {
       settings.contacts = { ...(settings.contacts?.toObject?.() || {}), ...req.body.contacts };

@@ -19,10 +19,12 @@ import apiClient from '../../api/client';
 import PropertyCard from '../../components/common/PropertyCard';
 import AuthModal from '../../components/common/AuthModal';
 import {
-  DYNAMIC_FILTERS,
-  LAND_CLASSIFICATIONS,
   LAND_SQFT_RANGES,
-  BEDROOM_OPTIONS,
+  CUSTOM_OPT_PREFIX,
+  parseCustomOption,
+  getTransactionTabs,
+  getCategoriesForTab,
+  getSubtypesForFilter,
 } from '../../config/zameenFormats';
 
 const PropertyListingPage = () => {
@@ -33,10 +35,13 @@ const PropertyListingPage = () => {
 
   // Filters State derived from URL
   const transactionType = searchParams.get('transactionType') || '';
+  const customTransactionLabel = searchParams.get('customTransactionLabel') || '';
   const purpose = searchParams.get('purpose') || 'BUY';
   const category = searchParams.get('category') || '';
+  const customCategoryLabel = searchParams.get('customCategoryLabel') || '';
   const landCategory = searchParams.get('landCategory') || '';
   const subtype = searchParams.get('subtype') || '';
+  const customSubtypeLabel = searchParams.get('customSubtypeLabel') || '';
   const locality = searchParams.get('locality') || '';
   const minPrice = searchParams.get('minPrice') || '';
   const maxPrice = searchParams.get('maxPrice') || '';
@@ -46,15 +51,41 @@ const PropertyListingPage = () => {
   const sort = searchParams.get('sort') || 'latest';
   const page = parseInt(searchParams.get('page') || '1', 10);
 
+  const { data: formatsData } = useQuery({
+    queryKey: ['zameen-template-formats'],
+    queryFn: async () => {
+      const res = await apiClient.get('/templates/formats');
+      return res.data?.data || {};
+    },
+    staleTime: 60 * 1000,
+  });
+  const scopedOptions = Array.isArray(formatsData?.customOtherFields?.scopedOptions)
+    ? formatsData.customOtherFields.scopedOptions
+    : [];
+  const transactionTabs = getTransactionTabs(scopedOptions);
+
+  const isOtherMode = transactionType.toUpperCase() === 'OTHER' || purpose.toUpperCase() === 'OTHER';
   const isLandMode =
-    transactionType.toUpperCase() === 'LAND' ||
-    category.toUpperCase() === 'LAND' ||
-    category.toUpperCase() === 'PLOT';
-  const activeTab = isLandMode ? 'Land' : (purpose === 'RENT' ? 'Rent' : 'Buy');
-  const dynamicSubtypes =
-    DYNAMIC_FILTERS[activeTab]?.subtypesByCategory?.[isLandMode ? landCategory : category] ||
-    DYNAMIC_FILTERS[activeTab]?.subtypesByCategory?.[''] ||
-    [];
+    !isOtherMode &&
+    (transactionType.toUpperCase() === 'LAND' ||
+      category.toUpperCase() === 'LAND' ||
+      category.toUpperCase() === 'PLOT');
+  const activeTab = isOtherMode
+    ? (customTransactionLabel || transactionTabs.find((t) => !['Buy', 'Rent', 'Land'].includes(t)) || 'Buy')
+    : isLandMode
+    ? 'Land'
+    : purpose === 'RENT'
+    ? 'Rent'
+    : 'Buy';
+
+  const selectedCategoryKey = isLandMode
+    ? landCategory
+    : category === 'OTHER' && customCategoryLabel
+    ? `${CUSTOM_OPT_PREFIX}${customCategoryLabel}`
+    : category;
+
+  const availableCategories = getCategoriesForTab(activeTab, scopedOptions, { includeAll: false });
+  const dynamicSubtypes = getSubtypesForFilter(activeTab, selectedCategoryKey, scopedOptions, { includeAll: false });
 
   const setTransactionMode = (mode) => {
     const next = new URLSearchParams();
@@ -64,8 +95,57 @@ const PropertyListingPage = () => {
       next.set('category', 'LAND');
     } else if (mode === 'Rent') {
       next.set('purpose', 'RENT');
-    } else {
+    } else if (mode === 'Buy') {
       next.set('purpose', 'BUY');
+    } else {
+      next.set('transactionType', 'OTHER');
+      next.set('purpose', 'OTHER');
+      next.set('customTransactionLabel', mode);
+    }
+    next.set('page', '1');
+    setSearchParams(next);
+  };
+
+  const toggleCategoryOption = (catValue) => {
+    const next = new URLSearchParams(searchParams);
+    const parsed = parseCustomOption(catValue);
+    if (isLandMode) {
+      if (landCategory === catValue) next.delete('landCategory');
+      else next.set('landCategory', catValue);
+    } else if (parsed.isCustom) {
+      const isAlready = category === 'OTHER' && customCategoryLabel === parsed.label;
+      if (isAlready) {
+        next.delete('category');
+        next.delete('customCategoryLabel');
+      } else {
+        next.set('category', 'OTHER');
+        next.set('customCategoryLabel', parsed.label);
+      }
+    } else {
+      next.delete('customCategoryLabel');
+      if (category === catValue) next.delete('category');
+      else next.set('category', catValue);
+    }
+    next.set('page', '1');
+    setSearchParams(next);
+  };
+
+  const toggleSubtypeOption = (subValue) => {
+    const next = new URLSearchParams(searchParams);
+    const parsed = parseCustomOption(subValue);
+    if (parsed.isCustom) {
+      const isAlready = subtype === 'OTHER' && customSubtypeLabel === parsed.label;
+      if (isAlready) {
+        next.delete('subtype');
+        next.delete('customSubtypeLabel');
+      } else {
+        next.set('subtype', 'OTHER');
+        next.set('customSubtypeLabel', parsed.label);
+      }
+    } else {
+      next.delete('customSubtypeLabel');
+      if (subtype === subValue) next.delete('subtype');
+      else next.set('subtype', subValue);
     }
     next.set('page', '1');
     setSearchParams(next);
@@ -99,7 +179,9 @@ const PropertyListingPage = () => {
   const meta = response?.meta || { totalCount: properties.length || 2046, totalPages: 1 };
   const totalCountFormatted = (meta.totalCount || 2046).toLocaleString('en-IN');
 
-  const pageTitle = isLandMode
+  const pageTitle = isOtherMode
+    ? `${customTransactionLabel || 'Featured'} Properties in Nagpur`
+    : isLandMode
     ? 'Land (Commercial, Residential & Agriculture)'
     : purpose === 'RENT'
     ? 'Properties for Rent in Nagpur'
@@ -249,18 +331,18 @@ const PropertyListingPage = () => {
                   </button>
                 </div>
 
-                {/* Dynamic Transaction Purpose Radio: Buy / Rent / Land */}
+                {/* Dynamic Transaction Purpose: Buy / Rent / Land + Configured Field Options */}
                 <div>
                   <h4 className="text-xs font-bold text-gray-700 uppercase tracking-wider mb-2.5">
                     Transaction Type
                   </h4>
-                  <div className="grid grid-cols-3 gap-1.5 text-xs">
-                    {['Buy', 'Rent', 'Land'].map((tab) => (
+                  <div className="flex flex-wrap gap-1.5 text-xs">
+                    {transactionTabs.map((tab) => (
                       <button
                         key={tab}
                         type="button"
                         onClick={() => setTransactionMode(tab)}
-                        className={`py-1.5 px-2 rounded-lg font-semibold border transition ${
+                        className={`py-1.5 px-3 rounded-lg font-semibold border transition ${
                           activeTab === tab
                             ? 'bg-[#172C3B] text-white border-[#172C3B]'
                             : 'bg-gray-50 text-gray-700 border-gray-200 hover:bg-gray-100'
@@ -272,31 +354,25 @@ const PropertyListingPage = () => {
                   </div>
                 </div>
 
-                {/* Dynamic Category: 3 Land Classifications when Land OR Residential/Commercial */}
+                {/* Dynamic Category */}
                 <div>
                   <h4 className="text-xs font-bold text-gray-700 uppercase tracking-wider mb-2.5">
                     {isLandMode ? 'Land Classification (3 Categories)' : 'Category'}
                   </h4>
                   <div className="space-y-2 text-xs text-gray-700">
-                    {(isLandMode
-                      ? LAND_CLASSIFICATIONS
-                      : [
-                          { label: 'Residential', value: 'RESIDENTIAL' },
-                          { label: 'Commercial', value: 'COMMERCIAL' },
-                        ]
-                    ).map((catItem) => {
-                      const activeVal = isLandMode ? landCategory : category;
+                    {availableCategories.map((catItem) => {
+                      const parsed = parseCustomOption(catItem.value);
+                      const isChecked = isLandMode
+                        ? landCategory === catItem.value
+                        : parsed.isCustom
+                        ? category === 'OTHER' && customCategoryLabel === parsed.label
+                        : category === catItem.value;
                       return (
                         <label key={catItem.value} className="flex items-center space-x-2.5 cursor-pointer">
                           <input
                             type="checkbox"
-                            checked={activeVal === catItem.value}
-                            onChange={(e) =>
-                              updateParam(
-                                isLandMode ? 'landCategory' : 'category',
-                                e.target.checked ? catItem.value : ''
-                              )
-                            }
+                            checked={isChecked}
+                            onChange={() => toggleCategoryOption(catItem.value)}
                             className="rounded text-[#B89A65] focus:ring-[#B89A65] h-3.5 w-3.5 border-gray-300"
                           />
                           <span>{catItem.label}</span>
@@ -312,19 +388,23 @@ const PropertyListingPage = () => {
                     Property Type
                   </h4>
                   <div className="space-y-2 text-xs text-gray-700">
-                    {dynamicSubtypes
-                      .filter((item) => item.value)
-                      .map((item) => (
+                    {dynamicSubtypes.map((item) => {
+                      const parsed = parseCustomOption(item.value);
+                      const isChecked = parsed.isCustom
+                        ? subtype === 'OTHER' && customSubtypeLabel === parsed.label
+                        : subtype === item.value;
+                      return (
                         <label key={item.value} className="flex items-center space-x-2.5 cursor-pointer">
                           <input
                             type="checkbox"
-                            checked={subtype === item.value}
-                            onChange={(e) => updateParam('subtype', e.target.checked ? item.value : '')}
+                            checked={isChecked}
+                            onChange={() => toggleSubtypeOption(item.value)}
                             className="rounded text-[#B89A65] focus:ring-[#B89A65] h-3.5 w-3.5 border-gray-300"
                           />
                           <span>{item.label}</span>
                         </label>
-                      ))}
+                      );
+                    })}
                   </div>
                 </div>
 
@@ -514,13 +594,13 @@ const PropertyListingPage = () => {
                 <h4 className="text-xs font-bold text-gray-700 uppercase tracking-wider mb-2">
                   Transaction Type
                 </h4>
-                <div className="grid grid-cols-3 gap-2">
-                  {['Buy', 'Rent', 'Land'].map((tab) => (
+                <div className="flex flex-wrap gap-2">
+                  {transactionTabs.map((tab) => (
                     <button
                       key={tab}
                       type="button"
                       onClick={() => setTransactionMode(tab)}
-                      className={`py-1.5 text-xs rounded-lg font-medium border ${
+                      className={`py-1.5 px-3 text-xs rounded-lg font-medium border ${
                         activeTab === tab
                           ? 'bg-[#172C3B] border-[#172C3B] text-white font-bold'
                           : 'border-gray-200 text-gray-600'

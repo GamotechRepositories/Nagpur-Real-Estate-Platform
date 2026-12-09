@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../core/constants/zameen_formats.dart';
 import '../core/network/api_client.dart';
 import '../models/property_model.dart';
 import '../models/locality_model.dart';
@@ -23,14 +24,17 @@ class PropertyProvider with ChangeNotifier {
   int _totalPages = 1;
 
   // Search Filters
-  String _activeTab = 'Buy'; // 'Buy', 'Rent', 'Land'
+  String _activeTab = 'Buy'; // 'Buy', 'Rent', 'Land', or Admin custom transaction option
   String _selectedLocality = '';
-  String _selectedCategory = ''; // For Buy/Rent: RESIDENTIAL/COMMERCIAL; for Land: COMMERCIAL/RESIDENTIAL/AGRICULTURE
+  String _selectedCategory = ''; // For Buy/Rent: RESIDENTIAL/COMMERCIAL/CUSTOM:<label>; for Land: COMMERCIAL/RESIDENTIAL/AGRICULTURE
   String _selectedPropertyType = '';
+  String _selectedCustomField = '';
   String _selectedBudget = '';
   String _selectedBedrooms = '';
   String _selectedAreaRange = ''; // Sq.Ft selector replacing BHK for Land
   String _selectedSort = 'latest';
+  List<String> _customFilterSuggestions = [];
+  List<ScopedCustomFilterOption> _scopedFilterOptions = [];
 
   List<PropertyModel> _myProperties = [];
   bool _myPropertiesLoading = false;
@@ -56,17 +60,26 @@ class PropertyProvider with ChangeNotifier {
   String get selectedLocality => _selectedLocality;
   String get selectedCategory => _selectedCategory;
   String get selectedPropertyType => _selectedPropertyType;
+  String get selectedCustomField => _selectedCustomField;
   String get selectedBudget => _selectedBudget;
   String get selectedBedrooms => _selectedBedrooms;
   String get selectedAreaRange => _selectedAreaRange;
   String get selectedSort => _selectedSort;
+  List<String> get customFilterSuggestions => _customFilterSuggestions;
+  List<ScopedCustomFilterOption> get scopedFilterOptions => _scopedFilterOptions;
+  List<String> get transactionTabs => ZameenFormats.transactionTabs(_scopedFilterOptions);
 
   void setActiveTab(String tab) {
-    final normalized = (tab == 'Plots' || tab == 'Land') ? 'Land' : (tab == 'Rent' ? 'Rent' : 'Buy');
+    final normalized = (tab == 'Plots' || tab == 'Land')
+        ? 'Land'
+        : (tab == 'Rent'
+            ? 'Rent'
+            : (tab == 'Buy' || tab == 'Commercial' ? 'Buy' : tab));
     if (_activeTab != normalized) {
       _activeTab = normalized;
       _selectedCategory = tab == 'Commercial' ? 'COMMERCIAL' : '';
       _selectedPropertyType = '';
+      _selectedCustomField = '';
       _selectedBudget = '';
       _selectedBedrooms = '';
       _selectedAreaRange = '';
@@ -80,6 +93,7 @@ class PropertyProvider with ChangeNotifier {
     String? locality,
     String? category,
     String? propertyType,
+    String? customField,
     String? budget,
     String? bedrooms,
     String? areaRange,
@@ -88,6 +102,7 @@ class PropertyProvider with ChangeNotifier {
     if (locality != null) _selectedLocality = locality;
     if (category != null) _selectedCategory = category;
     if (propertyType != null) _selectedPropertyType = propertyType;
+    if (customField != null) _selectedCustomField = customField;
     if (budget != null) _selectedBudget = budget;
     if (bedrooms != null) _selectedBedrooms = bedrooms;
     if (areaRange != null) _selectedAreaRange = areaRange;
@@ -99,6 +114,7 @@ class PropertyProvider with ChangeNotifier {
     _selectedLocality = '';
     _selectedCategory = '';
     _selectedPropertyType = '';
+    _selectedCustomField = '';
     _selectedBudget = '';
     _selectedBedrooms = '';
     _selectedAreaRange = '';
@@ -174,12 +190,38 @@ class PropertyProvider with ChangeNotifier {
         final faqData = faqRes.data?['data'] as List<dynamic>? ?? [];
         _faqs = faqData.map((c) => ContentModel.fromJson(c as Map<String, dynamic>)).toList();
       } catch (_) {}
+
+      // 8. Admin Custom Filter Options (/templates/formats)
+      await refreshCustomFilterFormats(notify: false);
     } catch (_) {
       // Handle network errors gracefully
     } finally {
       _isLoading = false;
       notifyListeners();
     }
+  }
+
+  Future<void> refreshCustomFilterFormats({bool notify = true}) async {
+    try {
+      final fmtRes = await ApiClient().dio.get('/templates/formats');
+      final custom = fmtRes.data?['data']?['customOtherFields'];
+      if (custom is Map) {
+        final rawScoped = custom['scopedOptions'] as List? ?? [];
+        _scopedFilterOptions = rawScoped
+            .whereType<Map>()
+            .map((e) => ScopedCustomFilterOption.fromJson(Map<String, dynamic>.from(e)))
+            .where((o) => o.label.isNotEmpty)
+            .toList();
+        final merged = <String>{
+          ...((custom['transactionFields'] as List?) ?? []).map((e) => e.toString()),
+          ...((custom['categoryFields'] as List?) ?? []).map((e) => e.toString()),
+          ...((custom['subtypeFields'] as List?) ?? []).map((e) => e.toString()),
+          ...((custom['customFieldLabels'] as List?) ?? []).map((e) => e.toString()),
+        }.where((s) => s.trim().isNotEmpty).toList();
+        _customFilterSuggestions = merged;
+        if (notify) notifyListeners();
+      }
+    } catch (_) {}
   }
 
   Future<void> searchProperties({int page = 1}) async {
@@ -194,9 +236,15 @@ class PropertyProvider with ChangeNotifier {
         'sort': _selectedSort,
       };
 
+      final customCatLbl = ZameenFormats.extractCustomLabel(_selectedCategory);
+      final customSubLbl = ZameenFormats.extractCustomLabel(_selectedPropertyType);
+
       if (_activeTab == 'Rent') {
         queryParams['purpose'] = 'RENT';
-        if (_selectedCategory.isNotEmpty) {
+        if (customCatLbl != null) {
+          queryParams['category'] = 'OTHER';
+          queryParams['customCategoryLabel'] = customCatLbl;
+        } else if (_selectedCategory.isNotEmpty) {
           queryParams['category'] = _selectedCategory;
         }
       } else if (_activeTab == 'Land') {
@@ -205,9 +253,22 @@ class PropertyProvider with ChangeNotifier {
         if (_selectedCategory.isNotEmpty) {
           queryParams['landCategory'] = _selectedCategory;
         }
-      } else {
+      } else if (_activeTab == 'Buy') {
         queryParams['purpose'] = 'BUY';
-        if (_selectedCategory.isNotEmpty) {
+        if (customCatLbl != null) {
+          queryParams['category'] = 'OTHER';
+          queryParams['customCategoryLabel'] = customCatLbl;
+        } else if (_selectedCategory.isNotEmpty) {
+          queryParams['category'] = _selectedCategory;
+        }
+      } else {
+        queryParams['transactionType'] = 'OTHER';
+        queryParams['purpose'] = 'OTHER';
+        queryParams['customTransactionLabel'] = _activeTab;
+        if (customCatLbl != null) {
+          queryParams['category'] = 'OTHER';
+          queryParams['customCategoryLabel'] = customCatLbl;
+        } else if (_selectedCategory.isNotEmpty) {
           queryParams['category'] = _selectedCategory;
         }
       }
@@ -217,8 +278,15 @@ class PropertyProvider with ChangeNotifier {
         queryParams['locality'] = cleanLoc;
       }
 
-      if (_selectedPropertyType.isNotEmpty) {
+      if (customSubLbl != null) {
+        queryParams['subtype'] = 'OTHER';
+        queryParams['customSubtypeLabel'] = customSubLbl;
+      } else if (_selectedPropertyType.isNotEmpty) {
         queryParams['subtype'] = _selectedPropertyType;
+      }
+
+      if (_selectedCustomField.trim().isNotEmpty) {
+        queryParams['customField'] = _selectedCustomField.trim();
       }
 
       if (_activeTab != 'Land' && _selectedBedrooms.isNotEmpty) {

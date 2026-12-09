@@ -5,6 +5,29 @@ class DynamicFilterOption {
   const DynamicFilterOption(this.value, this.label);
 }
 
+class ScopedCustomFilterOption {
+  final String scope; // 'TRANSACTION' | 'CATEGORY' | 'SUBTYPE'
+  final String transactionType; // 'BUY' | 'RENT' | 'LAND' | 'OTHER' | ''
+  final String category; // 'RESIDENTIAL' | 'COMMERCIAL' | 'AGRICULTURE' | 'OTHER' | ''
+  final String label;
+
+  const ScopedCustomFilterOption({
+    required this.scope,
+    required this.transactionType,
+    required this.category,
+    required this.label,
+  });
+
+  factory ScopedCustomFilterOption.fromJson(Map<String, dynamic> json) {
+    return ScopedCustomFilterOption(
+      scope: (json['scope'] ?? '').toString().toUpperCase(),
+      transactionType: (json['transactionType'] ?? '').toString().toUpperCase(),
+      category: (json['category'] ?? '').toString().toUpperCase(),
+      label: (json['label'] ?? '').toString().trim(),
+    );
+  }
+}
+
 class MandatoryDocSpec {
   final String key;
   final String label;
@@ -67,74 +90,185 @@ class ZameenFormats {
     ),
   ];
 
-  static List<DynamicFilterOption> categoriesForTab(String activeTab) {
-    if (activeTab == 'Land') {
-      return [
-        const DynamicFilterOption('', 'All Land Categories'),
-        ...landClassifications,
-      ];
+  static const String customOptionPrefix = 'CUSTOM:';
+
+  static String? extractCustomLabel(String value) {
+    if (value.startsWith(customOptionPrefix)) {
+      final lbl = value.substring(customOptionPrefix.length).trim();
+      return lbl.isEmpty ? null : lbl;
     }
-    return const [
-      DynamicFilterOption('', 'All Categories'),
-      DynamicFilterOption('RESIDENTIAL', 'Residential'),
-      DynamicFilterOption('COMMERCIAL', 'Commercial'),
-    ];
+    return null;
   }
 
-  static List<DynamicFilterOption> propertyTypesForFilter(String activeTab, String category) {
-    if (activeTab == 'Land') {
-      if (category == 'COMMERCIAL') {
-        return const [
+  static String _txKeyForTab(String activeTab) {
+    if (activeTab == 'Land') return 'LAND';
+    if (activeTab == 'Rent') return 'RENT';
+    if (activeTab == 'Buy') return 'BUY';
+    return 'OTHER';
+  }
+
+  static List<String> transactionTabs(List<ScopedCustomFilterOption> scopedOptions) {
+    final tabs = <String>['Buy', 'Rent', 'Land'];
+    final seen = tabs.map((t) => t.toLowerCase()).toSet();
+    for (final opt in scopedOptions) {
+      if (opt.scope == 'TRANSACTION' &&
+          opt.label.isNotEmpty &&
+          !seen.contains(opt.label.toLowerCase())) {
+        seen.add(opt.label.toLowerCase());
+        tabs.add(opt.label);
+      }
+    }
+    return tabs;
+  }
+
+  static List<DynamicFilterOption> categoriesForTab(
+    String activeTab, {
+    List<ScopedCustomFilterOption> scopedOptions = const [],
+    bool includeAll = true,
+  }) {
+    final txKey = _txKeyForTab(activeTab);
+    final List<DynamicFilterOption> base;
+    if (txKey == 'LAND') {
+      base = [
+        if (includeAll) const DynamicFilterOption('', 'All Land Categories'),
+        ...landClassifications,
+      ];
+      return base;
+    } else if (txKey == 'OTHER') {
+      base = [
+        if (includeAll) const DynamicFilterOption('', 'All Categories'),
+        const DynamicFilterOption('RESIDENTIAL', 'Residential'),
+        const DynamicFilterOption('COMMERCIAL', 'Commercial'),
+        const DynamicFilterOption('LAND', 'Land'),
+      ];
+    } else {
+      base = [
+        if (includeAll) const DynamicFilterOption('', 'All Categories'),
+        const DynamicFilterOption('RESIDENTIAL', 'Residential'),
+        const DynamicFilterOption('COMMERCIAL', 'Commercial'),
+      ];
+    }
+
+    final seen = base.map((c) => c.label.toLowerCase()).toSet();
+    final customCats = <DynamicFilterOption>[];
+    for (final opt in scopedOptions) {
+      if (opt.scope != 'CATEGORY' || opt.label.isEmpty) continue;
+      final matchesTx = txKey == 'OTHER'
+          ? (opt.transactionType.isEmpty || opt.transactionType == 'OTHER')
+          : (opt.transactionType.isEmpty || opt.transactionType == txKey);
+      if (matchesTx && !seen.contains(opt.label.toLowerCase())) {
+        seen.add(opt.label.toLowerCase());
+        customCats.add(DynamicFilterOption('$customOptionPrefix${opt.label}', opt.label));
+      }
+    }
+    return [...base, ...customCats];
+  }
+
+  static List<DynamicFilterOption> propertyTypesForFilter(
+    String activeTab,
+    String category, {
+    List<ScopedCustomFilterOption> scopedOptions = const [],
+    bool includeAll = true,
+  }) {
+    final txKey = _txKeyForTab(activeTab);
+    final customCatLabel = extractCustomLabel(category);
+    final catUpper = (customCatLabel ?? category).toUpperCase();
+
+    List<DynamicFilterOption> base;
+    if (txKey == 'LAND') {
+      if (catUpper == 'COMMERCIAL') {
+        base = const [
+          DynamicFilterOption('', 'All Commercial Land'),
           DynamicFilterOption('COMMERCIAL_PLOT', 'Commercial Land / Plot'),
         ];
-      }
-      if (category == 'AGRICULTURE') {
-        return const [
+      } else if (catUpper == 'AGRICULTURE') {
+        base = const [
+          DynamicFilterOption('', 'All Agri Land'),
           DynamicFilterOption('AGRICULTURAL_LAND', 'Agriculture Land'),
           DynamicFilterOption('FARM_LAND', 'Farm Land'),
         ];
-      }
-      if (category == 'RESIDENTIAL') {
-        return const [
+      } else if (catUpper == 'RESIDENTIAL') {
+        base = const [
+          DynamicFilterOption('', 'All Residential Land'),
           DynamicFilterOption('RESIDENTIAL_PLOT', 'Residential Land / Plot'),
           DynamicFilterOption('PLOT', 'Plotted Layout'),
         ];
+      } else {
+        base = const [
+          DynamicFilterOption('', 'All Land Types'),
+          DynamicFilterOption('COMMERCIAL_PLOT', 'Commercial Land'),
+          DynamicFilterOption('RESIDENTIAL_PLOT', 'Residential Land'),
+          DynamicFilterOption('AGRICULTURAL_LAND', 'Agriculture Land'),
+        ];
       }
-      return const [
-        DynamicFilterOption('', 'All Land Types'),
-        DynamicFilterOption('COMMERCIAL_PLOT', 'Commercial Land'),
-        DynamicFilterOption('RESIDENTIAL_PLOT', 'Residential Land'),
-        DynamicFilterOption('AGRICULTURAL_LAND', 'Agriculture Land'),
-      ];
-    }
-
-    if (category == 'COMMERCIAL') {
-      return const [
+    } else if (customCatLabel == null && catUpper == 'COMMERCIAL') {
+      base = const [
         DynamicFilterOption('', 'All Commercial'),
         DynamicFilterOption('COMMERCIAL_SHOP', 'Shop / Showroom'),
         DynamicFilterOption('COMMERCIAL_OFFICE', 'Office Space'),
         DynamicFilterOption('WAREHOUSE', 'Warehouse / Godown'),
       ];
-    }
-
-    if (category == 'RESIDENTIAL') {
-      return const [
+    } else if (customCatLabel == null && catUpper == 'RESIDENTIAL') {
+      base = const [
         DynamicFilterOption('', 'All Residential'),
         DynamicFilterOption('FLAT', 'Flat / Apartment'),
         DynamicFilterOption('HOUSE_VILLA', 'Independent House / Villa'),
         DynamicFilterOption('PENTHOUSE', 'Penthouse'),
       ];
+    } else if (customCatLabel == null && catUpper == 'LAND') {
+      base = const [
+        DynamicFilterOption('', 'All Land Types'),
+        DynamicFilterOption('COMMERCIAL_PLOT', 'Commercial Land'),
+        DynamicFilterOption('RESIDENTIAL_PLOT', 'Residential Land'),
+        DynamicFilterOption('AGRICULTURAL_LAND', 'Agriculture Land'),
+      ];
+    } else {
+      base = const [
+        DynamicFilterOption('', 'All Property Types'),
+        DynamicFilterOption('FLAT', 'Flat / Apartment'),
+        DynamicFilterOption('HOUSE_VILLA', 'House / Villa'),
+        DynamicFilterOption('PENTHOUSE', 'Penthouse'),
+        DynamicFilterOption('COMMERCIAL_SHOP', 'Commercial Shop'),
+        DynamicFilterOption('COMMERCIAL_OFFICE', 'Commercial Office'),
+        DynamicFilterOption('WAREHOUSE', 'Warehouse / Godown'),
+      ];
     }
 
-    return const [
-      DynamicFilterOption('', 'All Property Types'),
-      DynamicFilterOption('FLAT', 'Flat / Apartment'),
-      DynamicFilterOption('HOUSE_VILLA', 'House / Villa'),
-      DynamicFilterOption('PENTHOUSE', 'Penthouse'),
-      DynamicFilterOption('COMMERCIAL_SHOP', 'Commercial Shop'),
-      DynamicFilterOption('COMMERCIAL_OFFICE', 'Commercial Office'),
-      DynamicFilterOption('WAREHOUSE', 'Warehouse / Godown'),
-    ];
+    final filteredBase = includeAll
+        ? base
+        : base.where((item) => item.value.isNotEmpty).toList();
+    final seen = filteredBase.map((s) => s.label.toLowerCase()).toSet();
+    final customSubs = <DynamicFilterOption>[];
+
+    for (final opt in scopedOptions) {
+      if (opt.scope != 'SUBTYPE' || opt.label.isEmpty) continue;
+      final bool matchesTx;
+      if (txKey == 'LAND') {
+        matchesTx = opt.transactionType == 'LAND';
+      } else if (txKey == 'OTHER') {
+        matchesTx = opt.transactionType.isEmpty || opt.transactionType == 'OTHER';
+      } else {
+        matchesTx = opt.transactionType.isEmpty || opt.transactionType == txKey;
+      }
+
+      final bool matchesCat;
+      if (customCatLabel != null) {
+        matchesCat = opt.category.isEmpty ||
+            opt.category == 'OTHER' ||
+            opt.category == catUpper;
+      } else if (catUpper.isEmpty) {
+        matchesCat = true;
+      } else {
+        matchesCat = opt.category.isEmpty || opt.category == catUpper;
+      }
+
+      if (matchesTx && matchesCat && !seen.contains(opt.label.toLowerCase())) {
+        seen.add(opt.label.toLowerCase());
+        customSubs.add(DynamicFilterOption('$customOptionPrefix${opt.label}', opt.label));
+      }
+    }
+
+    return [...filteredBase, ...customSubs];
   }
 
   static List<DynamicFilterOption> budgetOptionsForTab(String activeTab) {

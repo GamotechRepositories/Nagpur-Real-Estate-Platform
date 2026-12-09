@@ -122,10 +122,14 @@ const getProperties = async (req, res, next) => {
     const {
       purpose,
       transactionType,
+      customTransactionLabel,
       category,
+      customCategoryLabel,
       landCategory,
+      customSubtypeLabel,
       subtype,
       propertySource,
+      customField,
       locality,
       minPrice,
       maxPrice,
@@ -158,12 +162,24 @@ const getProperties = async (req, res, next) => {
     const txUpper = (transactionType || '').toUpperCase();
     const purposeUpper = (purpose || '').toUpperCase();
     const categoryUpper = (category || '').toUpperCase();
+    const isOtherTxFilter = txUpper === 'OTHER' || purposeUpper === 'OTHER';
     const isLandFilter =
-      txUpper === 'LAND' ||
-      purposeUpper === 'LAND' ||
-      categoryUpper === 'LAND';
+      !isOtherTxFilter &&
+      (txUpper === 'LAND' ||
+        purposeUpper === 'LAND' ||
+        categoryUpper === 'LAND');
 
-    if (isLandFilter) {
+    if (isOtherTxFilter) {
+      andConditions.push({
+        $or: [
+          { transactionType: 'OTHER' },
+          { purpose: 'OTHER' },
+        ],
+      });
+      if (categoryUpper && categoryUpper !== 'ALL') {
+        filter.category = categoryUpper;
+      }
+    } else if (isLandFilter) {
       andConditions.push({
         $or: [
           { category: { $in: ['LAND', 'PLOT', 'AGRICULTURAL'] } },
@@ -246,13 +262,50 @@ const getProperties = async (req, res, next) => {
       filter.bathrooms = { $gte: parseInt(bathrooms, 10) };
     }
 
-    // Text search on title/address/locality
+    // Text search on title/address/locality/custom labels
     if (search && search.trim()) {
+      const q = search.trim();
       andConditions.push({
         $or: [
-          { title: { $regex: search.trim(), $options: 'i' } },
-          { localityName: { $regex: search.trim(), $options: 'i' } },
-          { address: { $regex: search.trim(), $options: 'i' } },
+          { title: { $regex: q, $options: 'i' } },
+          { localityName: { $regex: q, $options: 'i' } },
+          { address: { $regex: q, $options: 'i' } },
+          { customTransactionLabel: { $regex: q, $options: 'i' } },
+          { customCategoryLabel: { $regex: q, $options: 'i' } },
+          { customSubtypeLabel: { $regex: q, $options: 'i' } },
+          { 'customFields.label': { $regex: q, $options: 'i' } },
+        ],
+      });
+    }
+
+    // Exact per-field custom "Other" option filters
+    const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    if (customTransactionLabel && customTransactionLabel.trim()) {
+      andConditions.push({
+        customTransactionLabel: { $regex: new RegExp(`^${escapeRegex(customTransactionLabel.trim())}$`, 'i') },
+      });
+    }
+    if (customCategoryLabel && customCategoryLabel.trim()) {
+      andConditions.push({
+        customCategoryLabel: { $regex: new RegExp(`^${escapeRegex(customCategoryLabel.trim())}$`, 'i') },
+      });
+    }
+    if (customSubtypeLabel && customSubtypeLabel.trim()) {
+      andConditions.push({
+        customSubtypeLabel: { $regex: new RegExp(`^${escapeRegex(customSubtypeLabel.trim())}$`, 'i') },
+      });
+    }
+
+    // Custom Field / Other filter label match
+    if (customField && customField.trim()) {
+      const cf = escapeRegex(customField.trim());
+      andConditions.push({
+        $or: [
+          { customTransactionLabel: { $regex: cf, $options: 'i' } },
+          { customCategoryLabel: { $regex: cf, $options: 'i' } },
+          { customSubtypeLabel: { $regex: cf, $options: 'i' } },
+          { 'customFields.label': { $regex: cf, $options: 'i' } },
+          { 'customFields.value': { $regex: cf, $options: 'i' } },
         ],
       });
     }
@@ -481,19 +534,29 @@ const createProperty = async (req, res, next) => {
     const isStaffUser = req.user && [ROLES.SUPER_ADMIN, ROLES.MODERATOR, ROLES.CRM_MANAGER, ROLES.CONTENT_EDITOR].includes(req.user.role);
 
     const rawTransactionType = (body.transactionType || body.purpose || 'BUY').toUpperCase();
+    const isOtherTx = rawTransactionType === 'OTHER';
     const isLandTx =
-      rawTransactionType === 'LAND' ||
-      (body.category || '').toUpperCase() === 'LAND' ||
-      LAND_SUBTYPES_SET.has((body.subtype || '').toUpperCase());
+      !isOtherTx &&
+      (rawTransactionType === 'LAND' ||
+        (body.category || '').toUpperCase() === 'LAND' ||
+        LAND_SUBTYPES_SET.has((body.subtype || '').toUpperCase()));
 
-    const transactionType = isLandTx ? 'LAND' : (rawTransactionType === 'RENT' ? 'RENT' : 'BUY');
-    const purpose = rawTransactionType === 'RENT' && !isLandTx ? 'RENT' : 'BUY';
+    const transactionType = isOtherTx
+      ? 'OTHER'
+      : (isLandTx ? 'LAND' : (rawTransactionType === 'RENT' ? 'RENT' : 'BUY'));
+    const purpose = isOtherTx
+      ? 'OTHER'
+      : (rawTransactionType === 'RENT' && !isLandTx ? 'RENT' : 'BUY');
     const category = isLandTx ? 'LAND' : (body.category || 'RESIDENTIAL').toUpperCase();
 
+    const customTransactionLabel = (body.customTransactionLabel || '').toString().trim();
+    const customCategoryLabel = (body.customCategoryLabel || '').toString().trim();
+    const customSubtypeLabel = (body.customSubtypeLabel || '').toString().trim();
+
     let landCategory = '';
-    if (isLandTx) {
+    if (isLandTx || (isOtherTx && category === 'LAND')) {
       landCategory = inferLandClassification(body.landCategory, body.subtype);
-      if (!landCategory || !LAND_CLASS_VALUES.includes(landCategory)) {
+      if (isLandTx && (!landCategory || !LAND_CLASS_VALUES.includes(landCategory))) {
         return sendError(
           res,
           'Land listings must select one of: Commercial, Residential, or Agriculture',
@@ -597,8 +660,11 @@ const createProperty = async (req, res, next) => {
       ...body,
       purpose,
       transactionType,
+      customTransactionLabel,
       category,
+      customCategoryLabel,
       landCategory,
+      customSubtypeLabel,
       propertySource,
       externalSourceDetails,
       documents: normalizedDocuments,
@@ -705,6 +771,12 @@ const updateProperty = async (req, res, next) => {
     }
 
     if (
+      req.body.transactionType === 'OTHER' ||
+      req.body.purpose === 'OTHER'
+    ) {
+      req.body.transactionType = 'OTHER';
+      req.body.purpose = 'OTHER';
+    } else if (
       req.body.transactionType === 'LAND' ||
       req.body.category === 'LAND' ||
       req.body.purpose === 'LAND'
