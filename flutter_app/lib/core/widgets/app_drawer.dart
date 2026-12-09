@@ -265,7 +265,6 @@ class AppDrawer extends StatelessWidget {
                     context,
                     icon: Icons.verified_user_outlined,
                     title: 'Document Verification',
-                    subtitle: 'Company-Owned & External Properties (7-Day SLA)',
                     onTap: () {
                       Navigator.pop(context);
                       Navigator.push(
