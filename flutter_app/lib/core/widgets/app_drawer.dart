@@ -17,6 +17,7 @@ import '../../screens/account/my_properties_screen.dart';
 import '../../screens/account/saved_properties_screen.dart';
 import '../../screens/account/my_site_visits_screen.dart';
 import '../../screens/post_property/post_property_screen.dart';
+import '../../screens/verification/document_verification_screen.dart';
 import 'brand_logo.dart';
 import 'auth_dialog.dart';
 
@@ -143,7 +144,7 @@ class AppDrawer extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Welcome to Nagpur Realty',
+                            'Welcome to Zameen Par',
                             style: GoogleFonts.inter(
                               fontSize: 13,
                               fontWeight: FontWeight.bold,
@@ -219,11 +220,11 @@ class AppDrawer extends StatelessWidget {
                   _buildNavTile(
                     context,
                     icon: Icons.landscape_outlined,
-                    title: 'Plots & Land (NMRDA/RL)',
+                    title: 'Land (Commercial, Residential, Agri)',
                     onTap: () {
                       Navigator.pop(context);
-                      propProv.setActiveTab('Plots');
                       propProv.clearFilters();
+                      propProv.setActiveTab('Land');
                       Navigator.push(
                         context,
                         MaterialPageRoute(builder: (_) => const PropertyListScreen()),
@@ -236,8 +237,9 @@ class AppDrawer extends StatelessWidget {
                     title: 'Commercial Properties',
                     onTap: () {
                       Navigator.pop(context);
-                      propProv.setActiveTab('Commercial');
                       propProv.clearFilters();
+                      propProv.setActiveTab('Buy');
+                      propProv.setFilters(category: 'COMMERCIAL');
                       Navigator.push(
                         context,
                         MaterialPageRoute(builder: (_) => const PropertyListScreen()),
@@ -270,6 +272,24 @@ class AppDrawer extends StatelessWidget {
                       Navigator.push(
                         context,
                         MaterialPageRoute(builder: (_) => const ProjectsListScreen()),
+                      );
+                    },
+                  ),
+                  const Divider(color: AppColors.borderGrey),
+
+                  _buildSectionHeader('DOCUMENT VERIFICATION & COMPLIANCE'),
+                  _buildNavTile(
+                    context,
+                    icon: Icons.verified_user_outlined,
+                    title: 'Document Verification',
+                    subtitle: 'Company-Owned & External Properties (7-Day SLA)',
+                    onTap: () {
+                      Navigator.pop(context);
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => const DocumentVerificationScreen(),
+                        ),
                       );
                     },
                   ),

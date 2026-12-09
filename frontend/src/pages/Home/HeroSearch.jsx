@@ -7,12 +7,18 @@ import {
   Building2,
   Wallet,
   Bed,
+  Maximize2,
   ChevronDown,
   ShieldCheck,
   Users,
   Home,
   Landmark,
 } from 'lucide-react';
+import {
+  DYNAMIC_FILTERS,
+  LAND_SQFT_RANGES,
+  BEDROOM_OPTIONS,
+} from '../../config/zameenFormats';
 
 const NAGPUR_POPULAR_LOCALITIES = [
   'Dharampeth, Nagpur',
@@ -25,56 +31,48 @@ const NAGPUR_POPULAR_LOCALITIES = [
   'Sitabuldi, Nagpur',
 ];
 
-const PROPERTY_TYPES = [
-  { value: '', label: 'All Types' },
-  { value: 'FLAT', label: 'Flat / Apartment' },
-  { value: 'INDEPENDENT_HOUSE', label: 'Independent House' },
-  { value: 'VILLA', label: 'Villa' },
-  { value: 'PLOT', label: 'Plot / Land' },
-  { value: 'COMMERCIAL_OFFICE', label: 'Commercial Office' },
-];
-
-const BUDGET_OPTIONS = [
-  { value: '', label: '₹ Min - ₹ Max' },
-  { value: '0-5000000', label: 'Under ₹50 Lakh' },
-  { value: '5000000-10000000', label: '₹50 Lakh - ₹1 Cr' },
-  { value: '10000000-20000000', label: '₹1 Cr - ₹2 Cr' },
-  { value: '20000000-50000000', label: '₹2 Cr - ₹5 Cr' },
-  { value: '50000000-999999999', label: 'Above ₹5 Cr' },
-];
-
-const BEDROOM_OPTIONS = [
-  { value: '', label: 'Any' },
-  { value: '1', label: '1 BHK' },
-  { value: '2', label: '2 BHK' },
-  { value: '3', label: '3 BHK' },
-  { value: '4', label: '4+ BHK' },
-];
-
 const HeroSearch = () => {
   const { t } = useTranslation();
   const navigate = useNavigate();
 
-  const [activeTab, setActiveTab] = useState('Buy'); // 'Buy', 'Rent', 'Plots', 'Commercial'
+  const [activeTab, setActiveTab] = useState('Buy'); // 'Buy' | 'Rent' | 'Land'
   const [locality, setLocality] = useState('');
+  const [category, setCategory] = useState('');
   const [propertyType, setPropertyType] = useState('');
   const [budget, setBudget] = useState('');
   const [bedrooms, setBedrooms] = useState('');
+  const [areaRange, setAreaRange] = useState('');
   const [showLocalityDropdown, setShowLocalityDropdown] = useState(false);
+
+  const tabConfig = DYNAMIC_FILTERS[activeTab] || DYNAMIC_FILTERS.Buy;
+  const availableCategories = tabConfig.categories;
+  const availableSubtypes = tabConfig.subtypesByCategory[category] || tabConfig.subtypesByCategory[''] || [];
+  const availableBudgets = tabConfig.budgets;
+  const isLandTab = activeTab === 'Land';
+
+  const handleTabChange = (tab) => {
+    setActiveTab(tab);
+    setCategory('');
+    setPropertyType('');
+    setBudget('');
+    setBedrooms('');
+    setAreaRange('');
+  };
 
   const handleSearch = (e) => {
     e?.preventDefault();
     const params = new URLSearchParams();
 
-    if (activeTab === 'Plots') {
-      params.append('category', 'PLOT');
-      params.append('purpose', 'BUY');
-    } else if (activeTab === 'Commercial') {
-      params.append('category', 'COMMERCIAL');
+    if (activeTab === 'Land') {
+      params.append('transactionType', 'LAND');
+      params.append('category', 'LAND');
+      if (category) params.append('landCategory', category);
     } else if (activeTab === 'Rent') {
       params.append('purpose', 'RENT');
+      if (category) params.append('category', category);
     } else {
       params.append('purpose', 'BUY');
+      if (category) params.append('category', category);
     }
 
     if (locality) {
@@ -82,7 +80,12 @@ const HeroSearch = () => {
       params.append('locality', cleanLocality);
     }
     if (propertyType) params.append('subtype', propertyType);
-    if (bedrooms) params.append('bedrooms', bedrooms);
+    if (!isLandTab && bedrooms) params.append('bedrooms', bedrooms);
+    if (isLandTab && areaRange) {
+      const [minA, maxA] = areaRange.split('-');
+      if (minA) params.append('minArea', minA);
+      if (maxA) params.append('maxArea', maxA);
+    }
 
     if (budget) {
       const [min, max] = budget.split('-');
@@ -94,18 +97,24 @@ const HeroSearch = () => {
   };
 
   const getPropertyTypeLabel = () => {
-    const found = PROPERTY_TYPES.find((p) => p.value === propertyType);
-    return found ? found.label : 'All Types';
+    const found = availableSubtypes.find((p) => p.value === propertyType);
+    if (found) return found.label;
+    const catFound = availableCategories.find((c) => c.value === category);
+    return catFound && catFound.value ? catFound.label : availableSubtypes[0]?.label || 'All Types';
   };
 
   const getBudgetLabel = () => {
-    const found = BUDGET_OPTIONS.find((b) => b.value === budget);
-    return found ? found.label : '₹ Min - ₹ Max';
+    const found = availableBudgets.find((b) => b.value === budget);
+    return found ? found.label : availableBudgets[0]?.label || '₹ Min - ₹ Max';
   };
 
   const getBedroomsLabel = () => {
+    if (isLandTab) {
+      const foundArea = LAND_SQFT_RANGES.find((a) => a.value === areaRange);
+      return foundArea ? foundArea.label : 'Any Area (Sq.Ft)';
+    }
     const found = BEDROOM_OPTIONS.find((b) => b.value === bedrooms);
-    return found ? found.label : 'Any';
+    return found ? found.label : 'Any BHK';
   };
 
   const getLocalityLabel = () => {
@@ -152,22 +161,43 @@ const HeroSearch = () => {
           {/* 1. DESKTOP SEARCH CARD (Matches Image 1 Exactly)         */}
           {/* ======================================================== */}
           <div className="hidden md:block mt-12 mb-2 bg-white rounded-2xl p-5 text-[#252525] shadow-lg border border-gray-100/90 w-full">
-            {/* Category Tabs: Buy | Rent | Plots | Commercial */}
-            <div className="flex items-center space-x-2 pb-4 mb-4 border-b border-gray-100">
-              {['Buy', 'Rent', 'Plots', 'Commercial'].map((tab) => (
-                <button
-                  key={tab}
-                  type="button"
-                  onClick={() => setActiveTab(tab)}
-                  className={`px-5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all whitespace-nowrap shrink-0 ${
-                    activeTab === tab
-                      ? 'bg-[#F3E5CC] text-[#172C3B] border border-[#B89A65]/40 shadow-xs font-bold'
-                      : 'text-gray-600 hover:text-[#172C3B] hover:bg-gray-50'
-                  }`}
-                >
-                  {tab}
-                </button>
-              ))}
+            {/* Category Tabs: Buy | Rent | Land + Quick Categories */}
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-4 mb-4 border-b border-gray-100">
+              <div className="flex items-center space-x-2">
+                {['Buy', 'Rent', 'Land'].map((tab) => (
+                  <button
+                    key={tab}
+                    type="button"
+                    onClick={() => handleTabChange(tab)}
+                    className={`px-5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all whitespace-nowrap shrink-0 ${
+                      activeTab === tab
+                        ? 'bg-[#F3E5CC] text-[#172C3B] border border-[#B89A65]/40 shadow-xs font-bold'
+                        : 'text-gray-600 hover:text-[#172C3B] hover:bg-gray-50'
+                    }`}
+                  >
+                    {tab}
+                  </button>
+                ))}
+              </div>
+              <div className="flex items-center space-x-1.5 text-xs">
+                {availableCategories.map((cat) => (
+                  <button
+                    key={cat.value || 'all'}
+                    type="button"
+                    onClick={() => {
+                      setCategory(cat.value);
+                      setPropertyType('');
+                    }}
+                    className={`px-3 py-1 rounded-full border transition-colors ${
+                      category === cat.value
+                        ? 'bg-[#172C3B] text-white border-[#172C3B] font-semibold'
+                        : 'bg-gray-50 text-gray-600 border-gray-200 hover:bg-gray-100'
+                    }`}
+                  >
+                    {cat.label}
+                  </button>
+                ))}
+              </div>
             </div>
 
             {/* Desktop Form: 5 Horizontal Columns */}
@@ -234,7 +264,7 @@ const HeroSearch = () => {
                       onChange={(e) => setPropertyType(e.target.value)}
                       className="w-full h-[42px] appearance-none pl-3 pr-8 text-xs sm:text-sm bg-white border border-gray-200 rounded-lg focus:outline-none focus:border-[#B89A65] text-gray-800 cursor-pointer"
                     >
-                      {PROPERTY_TYPES.map((t) => (
+                      {availableSubtypes.map((t) => (
                         <option key={t.value} value={t.value}>
                           {t.label}
                         </option>
@@ -249,7 +279,7 @@ const HeroSearch = () => {
                 {/* Budget (2.5 cols) */}
                 <div className="col-span-2 min-w-0">
                   <label className="block text-[11px] font-medium text-gray-500 mb-1.5">
-                    Budget
+                    {activeTab === 'Rent' ? 'Monthly Rent' : 'Budget'}
                   </label>
                   <div className="relative">
                     <select
@@ -257,7 +287,7 @@ const HeroSearch = () => {
                       onChange={(e) => setBudget(e.target.value)}
                       className="w-full h-[42px] appearance-none pl-3 pr-8 text-xs sm:text-sm bg-white border border-gray-200 rounded-lg focus:outline-none focus:border-[#B89A65] text-gray-800 cursor-pointer"
                     >
-                      {BUDGET_OPTIONS.map((b) => (
+                      {availableBudgets.map((b) => (
                         <option key={b.value} value={b.value}>
                           {b.label}
                         </option>
@@ -269,23 +299,37 @@ const HeroSearch = () => {
                   </div>
                 </div>
 
-                {/* Bedrooms (2 cols) */}
+                {/* Bedrooms OR Square Feet Selector for Land */}
                 <div className="col-span-2 min-w-0">
                   <label className="block text-[11px] font-medium text-gray-500 mb-1.5">
-                    Bedrooms
+                    {isLandTab ? 'Area (Sq.Ft)' : 'Bedrooms'}
                   </label>
                   <div className="relative">
-                    <select
-                      value={bedrooms}
-                      onChange={(e) => setBedrooms(e.target.value)}
-                      className="w-full h-[42px] appearance-none pl-3 pr-8 text-xs sm:text-sm bg-white border border-gray-200 rounded-lg focus:outline-none focus:border-[#B89A65] text-gray-800 cursor-pointer"
-                    >
-                      {BEDROOM_OPTIONS.map((b) => (
-                        <option key={b.value} value={b.value}>
-                          {b.label}
-                        </option>
-                      ))}
-                    </select>
+                    {isLandTab ? (
+                      <select
+                        value={areaRange}
+                        onChange={(e) => setAreaRange(e.target.value)}
+                        className="w-full h-[42px] appearance-none pl-3 pr-8 text-xs sm:text-sm bg-white border border-gray-200 rounded-lg focus:outline-none focus:border-[#B89A65] text-gray-800 cursor-pointer"
+                      >
+                        {LAND_SQFT_RANGES.map((a) => (
+                          <option key={a.value} value={a.value}>
+                            {a.label}
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <select
+                        value={bedrooms}
+                        onChange={(e) => setBedrooms(e.target.value)}
+                        className="w-full h-[42px] appearance-none pl-3 pr-8 text-xs sm:text-sm bg-white border border-gray-200 rounded-lg focus:outline-none focus:border-[#B89A65] text-gray-800 cursor-pointer"
+                      >
+                        {BEDROOM_OPTIONS.map((b) => (
+                          <option key={b.value} value={b.value}>
+                            {b.label}
+                          </option>
+                        ))}
+                      </select>
+                    )}
                     <div className="absolute inset-y-0 right-0 pr-2.5 flex items-center pointer-events-none text-gray-400">
                       <ChevronDown className="w-3.5 h-3.5" />
                     </div>
@@ -309,13 +353,13 @@ const HeroSearch = () => {
           {/* 2. MOBILE SEARCH CARD (Matches Image 2 Exactly)           */}
           {/* ======================================================== */}
           <div className="block md:hidden mt-8 bg-white rounded-2xl p-4 text-[#252525] shadow-xl border border-gray-100/90 w-full">
-            {/* Category Tabs: Buy | Rent | Plots | Commercial */}
+            {/* Category Tabs: Buy | Rent | Land */}
             <div className="flex items-center space-x-2 pb-3 mb-3 border-b border-gray-100 overflow-x-auto scrollbar-none">
-              {['Buy', 'Rent', 'Plots', 'Commercial'].map((tab) => (
+              {['Buy', 'Rent', 'Land'].map((tab) => (
                 <button
                   key={tab}
                   type="button"
-                  onClick={() => setActiveTab(tab)}
+                  onClick={() => handleTabChange(tab)}
                   className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all whitespace-nowrap shrink-0 ${
                     activeTab === tab
                       ? 'bg-[#F3E5CC] text-[#172C3B] border border-[#B89A65]/40 shadow-xs font-bold'
@@ -376,7 +420,7 @@ const HeroSearch = () => {
                   onChange={(e) => setPropertyType(e.target.value)}
                   className="absolute inset-0 opacity-0 w-full h-full cursor-pointer"
                 >
-                  {PROPERTY_TYPES.map((t) => (
+                  {availableSubtypes.map((t) => (
                     <option key={t.value} value={t.value}>
                       {t.label}
                     </option>
@@ -390,7 +434,7 @@ const HeroSearch = () => {
                   <Wallet className="w-4 h-4 text-gray-600 shrink-0" />
                   <div className="min-w-0 flex-1">
                     <span className="text-[10px] text-gray-400 font-medium block leading-none mb-0.5">
-                      Budget
+                      {activeTab === 'Rent' ? 'Monthly Rent' : 'Budget'}
                     </span>
                     <span className="text-xs font-semibold text-gray-800 block truncate leading-tight">
                       {getBudgetLabel()}
@@ -403,7 +447,7 @@ const HeroSearch = () => {
                   onChange={(e) => setBudget(e.target.value)}
                   className="absolute inset-0 opacity-0 w-full h-full cursor-pointer"
                 >
-                  {BUDGET_OPTIONS.map((b) => (
+                  {availableBudgets.map((b) => (
                     <option key={b.value} value={b.value}>
                       {b.label}
                     </option>
@@ -411,13 +455,17 @@ const HeroSearch = () => {
                 </select>
               </div>
 
-              {/* Field 4: Bedrooms */}
+              {/* Field 4: Bedrooms OR Square Feet Area Selector for Land */}
               <div className="relative border border-gray-200 rounded-xl px-3 py-2 flex items-center justify-between bg-white hover:border-[#B89A65]/60 transition-colors">
                 <div className="flex items-center space-x-2.5 min-w-0 flex-1">
-                  <Bed className="w-4 h-4 text-gray-600 shrink-0" />
+                  {isLandTab ? (
+                    <Maximize2 className="w-4 h-4 text-gray-600 shrink-0" />
+                  ) : (
+                    <Bed className="w-4 h-4 text-gray-600 shrink-0" />
+                  )}
                   <div className="min-w-0 flex-1">
                     <span className="text-[10px] text-gray-400 font-medium block leading-none mb-0.5">
-                      Bedrooms
+                      {isLandTab ? 'Area (Square Feet)' : 'Bedrooms'}
                     </span>
                     <span className="text-xs font-semibold text-gray-800 block truncate leading-tight">
                       {getBedroomsLabel()}
@@ -425,17 +473,31 @@ const HeroSearch = () => {
                   </div>
                 </div>
                 <ChevronDown className="w-4 h-4 text-gray-400 shrink-0 ml-1" />
-                <select
-                  value={bedrooms}
-                  onChange={(e) => setBedrooms(e.target.value)}
-                  className="absolute inset-0 opacity-0 w-full h-full cursor-pointer"
-                >
-                  {BEDROOM_OPTIONS.map((b) => (
-                    <option key={b.value} value={b.value}>
-                      {b.label}
-                    </option>
-                  ))}
-                </select>
+                {isLandTab ? (
+                  <select
+                    value={areaRange}
+                    onChange={(e) => setAreaRange(e.target.value)}
+                    className="absolute inset-0 opacity-0 w-full h-full cursor-pointer"
+                  >
+                    {LAND_SQFT_RANGES.map((a) => (
+                      <option key={a.value} value={a.value}>
+                        {a.label}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <select
+                    value={bedrooms}
+                    onChange={(e) => setBedrooms(e.target.value)}
+                    className="absolute inset-0 opacity-0 w-full h-full cursor-pointer"
+                  >
+                    {BEDROOM_OPTIONS.map((b) => (
+                      <option key={b.value} value={b.value}>
+                        {b.label}
+                      </option>
+                    ))}
+                  </select>
+                )}
               </div>
 
               {/* Full Width Gold Search Button (Image 2) */}

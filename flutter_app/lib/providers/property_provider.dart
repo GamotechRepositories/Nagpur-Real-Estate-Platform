@@ -23,17 +23,24 @@ class PropertyProvider with ChangeNotifier {
   int _totalPages = 1;
 
   // Search Filters
-  String _activeTab = 'Buy'; // 'Buy', 'Rent', 'Plots', 'Commercial'
+  String _activeTab = 'Buy'; // 'Buy', 'Rent', 'Land'
   String _selectedLocality = '';
+  String _selectedCategory = ''; // For Buy/Rent: RESIDENTIAL/COMMERCIAL; for Land: COMMERCIAL/RESIDENTIAL/AGRICULTURE
   String _selectedPropertyType = '';
   String _selectedBudget = '';
   String _selectedBedrooms = '';
+  String _selectedAreaRange = ''; // Sq.Ft selector replacing BHK for Land
   String _selectedSort = 'latest';
+
+  List<PropertyModel> _myProperties = [];
+  bool _myPropertiesLoading = false;
 
   List<PropertyModel> get properties => _properties;
   List<PropertyModel> get featuredProperties => _featuredProperties;
   List<PropertyModel> get verifiedProperties => _verifiedProperties;
   List<PropertyModel> get dealOfTheDayProperties => _dealOfTheDayProperties;
+  List<PropertyModel> get myProperties => _myProperties;
+  bool get myPropertiesLoading => _myPropertiesLoading;
   List<LocalityModel> get localities => _localities;
   List<ProjectModel> get projects => _projects;
   List<AgentModel> get agents => _agents;
@@ -47,36 +54,54 @@ class PropertyProvider with ChangeNotifier {
 
   String get activeTab => _activeTab;
   String get selectedLocality => _selectedLocality;
+  String get selectedCategory => _selectedCategory;
   String get selectedPropertyType => _selectedPropertyType;
   String get selectedBudget => _selectedBudget;
   String get selectedBedrooms => _selectedBedrooms;
+  String get selectedAreaRange => _selectedAreaRange;
   String get selectedSort => _selectedSort;
 
   void setActiveTab(String tab) {
-    _activeTab = tab;
+    final normalized = (tab == 'Plots' || tab == 'Land') ? 'Land' : (tab == 'Rent' ? 'Rent' : 'Buy');
+    if (_activeTab != normalized) {
+      _activeTab = normalized;
+      _selectedCategory = tab == 'Commercial' ? 'COMMERCIAL' : '';
+      _selectedPropertyType = '';
+      _selectedBudget = '';
+      _selectedBedrooms = '';
+      _selectedAreaRange = '';
+    } else if (tab == 'Commercial') {
+      _selectedCategory = 'COMMERCIAL';
+    }
     notifyListeners();
   }
 
   void setFilters({
     String? locality,
+    String? category,
     String? propertyType,
     String? budget,
     String? bedrooms,
+    String? areaRange,
     String? sort,
   }) {
     if (locality != null) _selectedLocality = locality;
+    if (category != null) _selectedCategory = category;
     if (propertyType != null) _selectedPropertyType = propertyType;
     if (budget != null) _selectedBudget = budget;
     if (bedrooms != null) _selectedBedrooms = bedrooms;
+    if (areaRange != null) _selectedAreaRange = areaRange;
     if (sort != null) _selectedSort = sort;
     notifyListeners();
   }
 
   void clearFilters() {
     _selectedLocality = '';
+    _selectedCategory = '';
     _selectedPropertyType = '';
     _selectedBudget = '';
     _selectedBedrooms = '';
+    _selectedAreaRange = '';
     _selectedSort = 'latest';
     notifyListeners();
   }
@@ -171,13 +196,20 @@ class PropertyProvider with ChangeNotifier {
 
       if (_activeTab == 'Rent') {
         queryParams['purpose'] = 'RENT';
-      } else if (_activeTab == 'Plots') {
-        queryParams['category'] = 'PLOT';
-        queryParams['purpose'] = 'BUY';
-      } else if (_activeTab == 'Commercial') {
-        queryParams['category'] = 'COMMERCIAL';
+        if (_selectedCategory.isNotEmpty) {
+          queryParams['category'] = _selectedCategory;
+        }
+      } else if (_activeTab == 'Land') {
+        queryParams['transactionType'] = 'LAND';
+        queryParams['category'] = 'LAND';
+        if (_selectedCategory.isNotEmpty) {
+          queryParams['landCategory'] = _selectedCategory;
+        }
       } else {
         queryParams['purpose'] = 'BUY';
+        if (_selectedCategory.isNotEmpty) {
+          queryParams['category'] = _selectedCategory;
+        }
       }
 
       if (_selectedLocality.isNotEmpty) {
@@ -189,8 +221,18 @@ class PropertyProvider with ChangeNotifier {
         queryParams['subtype'] = _selectedPropertyType;
       }
 
-      if (_selectedBedrooms.isNotEmpty) {
+      if (_activeTab != 'Land' && _selectedBedrooms.isNotEmpty) {
         queryParams['bedrooms'] = _selectedBedrooms;
+      }
+
+      if (_selectedAreaRange.isNotEmpty) {
+        final areaParts = _selectedAreaRange.split('-');
+        if (areaParts.isNotEmpty && areaParts[0].isNotEmpty) {
+          queryParams['minArea'] = areaParts[0];
+        }
+        if (areaParts.length > 1 && areaParts[1].isNotEmpty) {
+          queryParams['maxArea'] = areaParts[1];
+        }
       }
 
       if (_selectedBudget.isNotEmpty) {
@@ -236,6 +278,25 @@ class PropertyProvider with ChangeNotifier {
       }
     } catch (_) {}
     return null;
+  }
+
+  Future<void> fetchMyProperties({String? propertySource}) async {
+    _myPropertiesLoading = true;
+    notifyListeners();
+    try {
+      final params = <String, dynamic>{'limit': 50};
+      if (propertySource != null && propertySource.isNotEmpty && propertySource != 'ALL') {
+        params['propertySource'] = propertySource;
+      }
+      final res = await ApiClient().dio.get('/properties/my', queryParameters: params);
+      final dataList = res.data?['data'] as List<dynamic>? ?? [];
+      _myProperties = dataList.map((p) => PropertyModel.fromJson(p)).toList();
+    } catch (_) {
+      _myProperties = [];
+    } finally {
+      _myPropertiesLoading = false;
+      notifyListeners();
+    }
   }
 
   Future<List<PropertyModel>> fetchSimilarProperties(String propertyId) async {

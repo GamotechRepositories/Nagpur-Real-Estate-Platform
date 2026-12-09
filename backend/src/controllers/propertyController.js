@@ -6,10 +6,113 @@ const Verification = require('../models/Verification');
 const SavedProperty = require('../models/SavedProperty');
 const AgentProfile = require('../models/AgentProfile');
 const Builder = require('../models/Builder');
+const AppSettings = require('../models/AppSettings');
 const slugify = require('slugify');
 const { sendSuccess, sendError } = require('../utils/response');
-const { PROPERTY_STATUS, ROLES } = require('../constants');
+const {
+  PROPERTY_STATUS,
+  LAND_CLASSIFICATIONS,
+  PROPERTY_SOURCES,
+  MANDATORY_VERIFICATION_PERIOD_DAYS,
+  ROLES,
+} = require('../constants');
 const { logAudit } = require('../services/auditService');
+
+const LAND_CLASS_VALUES = Object.values(LAND_CLASSIFICATIONS);
+const LAND_SUBTYPES_SET = new Set([
+  'PLOT',
+  'COMMERCIAL_PLOT',
+  'RESIDENTIAL_PLOT',
+  'AGRICULTURAL_LAND',
+  'FARM_LAND',
+]);
+
+const getVerificationPeriodDays = async () => {
+  try {
+    const settings = await AppSettings.findOne({ key: 'GENERAL_CONFIG' }).lean();
+    const configured = Number(settings?.listingConfig?.verificationPeriodDays);
+    return Number.isFinite(configured) && configured >= 1 ? configured : MANDATORY_VERIFICATION_PERIOD_DAYS;
+  } catch (_) {
+    return MANDATORY_VERIFICATION_PERIOD_DAYS;
+  }
+};
+
+const computeVerificationMeta = (prop) => {
+  const periodDays = Number(prop?.verificationPeriodDays) || MANDATORY_VERIFICATION_PERIOD_DAYS;
+  const submittedAt = prop?.verificationSubmittedAt || prop?.createdAt || new Date();
+  const deadline = prop?.verificationDeadline
+    ? new Date(prop.verificationDeadline)
+    : new Date(new Date(submittedAt).getTime() + periodDays * 24 * 60 * 60 * 1000);
+  const diffMs = deadline.getTime() - Date.now();
+  const daysRemaining = Math.max(0, Math.ceil(diffMs / (24 * 60 * 60 * 1000)));
+  return { periodDays, submittedAt, deadline, daysRemaining };
+};
+
+const inferLandClassification = (rawLandCategory, subtype) => {
+  if (rawLandCategory && LAND_CLASS_VALUES.includes(String(rawLandCategory).toUpperCase())) {
+    return String(rawLandCategory).toUpperCase();
+  }
+  const st = String(subtype || '').toUpperCase();
+  if (st === 'COMMERCIAL_PLOT') return LAND_CLASSIFICATIONS.COMMERCIAL;
+  if (st === 'AGRICULTURAL_LAND' || st === 'FARM_LAND') return LAND_CLASSIFICATIONS.AGRICULTURE;
+  if (st === 'RESIDENTIAL_PLOT' || st === 'PLOT') return LAND_CLASSIFICATIONS.RESIDENTIAL;
+  return '';
+};
+
+const normalizeDocEntry = (incoming = {}, existing = {}, numberField = 'docNumber') => {
+  const url = (incoming?.url !== undefined ? incoming.url : existing?.url || '').trim();
+  const fileName = (incoming?.fileName !== undefined ? incoming.fileName : existing?.fileName || '').trim();
+  const numVal = (
+    incoming?.[numberField] ??
+    incoming?.docNumber ??
+    existing?.[numberField] ??
+    ''
+  ).toString().trim();
+  const notes = (incoming?.notes !== undefined ? incoming.notes : existing?.notes || '').trim();
+  const urlChanged = Boolean(url) && url !== existing?.url;
+
+  let status = 'MISSING';
+  if (url) {
+    if (urlChanged) {
+      status = 'PENDING';
+    } else if (existing?.status && existing.status !== 'MISSING') {
+      status = existing.status;
+    } else {
+      status = incoming?.status || 'PENDING';
+    }
+  }
+
+  return {
+    url,
+    fileName: fileName || (url ? url.split('/').pop()?.split('?')[0] || 'document' : ''),
+    [numberField]: numVal,
+    status,
+    uploadedAt: url ? (urlChanged || !existing?.uploadedAt ? new Date() : existing.uploadedAt) : undefined,
+    verifiedAt: urlChanged ? undefined : existing?.verifiedAt,
+    verifiedBy: urlChanged ? undefined : existing?.verifiedBy,
+    notes,
+  };
+};
+
+const normalizeMandatoryDocuments = (rawDocs = {}, existingDocs = {}) => ({
+  propertyTaxReceipt: normalizeDocEntry(rawDocs?.propertyTaxReceipt, existingDocs?.propertyTaxReceipt, 'docNumber'),
+  electricityBill: normalizeDocEntry(rawDocs?.electricityBill, existingDocs?.electricityBill, 'consumerNumber'),
+  surveyPropertyCard: normalizeDocEntry(rawDocs?.surveyPropertyCard, existingDocs?.surveyPropertyCard, 'cardNumber'),
+});
+
+const getMissingMandatoryDocuments = (docs = {}) => {
+  const missing = [];
+  if (!docs?.propertyTaxReceipt?.url) missing.push('Property Tax Receipt');
+  if (!docs?.electricityBill?.url) missing.push('Electricity Bill');
+  if (!docs?.surveyPropertyCard?.url) missing.push('Survey / Property Card');
+  return missing;
+};
+
+const buildDocSummary = (docs = {}) => ({
+  propertyTaxReceipt: docs?.propertyTaxReceipt?.status || (docs?.propertyTaxReceipt?.url ? 'PENDING' : 'MISSING'),
+  electricityBill: docs?.electricityBill?.status || (docs?.electricityBill?.url ? 'PENDING' : 'MISSING'),
+  surveyPropertyCard: docs?.surveyPropertyCard?.status || (docs?.surveyPropertyCard?.url ? 'PENDING' : 'MISSING'),
+});
 
 /**
  * Public Property Search with Compound Filters, GeoJSON Radius, and Sorting
@@ -18,8 +121,11 @@ const getProperties = async (req, res, next) => {
   try {
     const {
       purpose,
+      transactionType,
       category,
+      landCategory,
       subtype,
+      propertySource,
       locality,
       minPrice,
       maxPrice,
@@ -47,10 +153,55 @@ const getProperties = async (req, res, next) => {
 
     // Base query: Only LIVE properties appear on public search
     const filter = { status: PROPERTY_STATUS.LIVE };
+    const andConditions = [];
 
-    if (purpose) filter.purpose = purpose.toUpperCase();
-    if (category) filter.category = category.toUpperCase();
-    if (subtype) filter.subtype = subtype.toUpperCase();
+    const txUpper = (transactionType || '').toUpperCase();
+    const purposeUpper = (purpose || '').toUpperCase();
+    const categoryUpper = (category || '').toUpperCase();
+    const isLandFilter =
+      txUpper === 'LAND' ||
+      purposeUpper === 'LAND' ||
+      categoryUpper === 'LAND';
+
+    if (isLandFilter) {
+      andConditions.push({
+        $or: [
+          { category: { $in: ['LAND', 'PLOT', 'AGRICULTURAL'] } },
+          { transactionType: 'LAND' },
+          { subtype: { $in: Array.from(LAND_SUBTYPES_SET) } },
+        ],
+      });
+    } else {
+      if (purposeUpper === 'BUY' || purposeUpper === 'RENT') {
+        filter.purpose = purposeUpper;
+      }
+      if (categoryUpper && categoryUpper !== 'ALL') {
+        filter.category = categoryUpper;
+      }
+    }
+
+    if (landCategory && LAND_CLASS_VALUES.includes(landCategory.toUpperCase())) {
+      const lc = landCategory.toUpperCase();
+      const lcSubtypes =
+        lc === 'COMMERCIAL'
+          ? ['COMMERCIAL_PLOT']
+          : lc === 'AGRICULTURE'
+          ? ['AGRICULTURAL_LAND', 'FARM_LAND']
+          : ['RESIDENTIAL_PLOT', 'PLOT'];
+      andConditions.push({
+        $or: [{ landCategory: lc }, { subtype: { $in: lcSubtypes } }],
+      });
+    }
+
+    if (subtype) {
+      const subtypeList = subtype.toString().split(',').map((s) => s.trim().toUpperCase()).filter(Boolean);
+      filter.subtype = subtypeList.length > 1 ? { $in: subtypeList } : subtypeList[0];
+    }
+
+    if (propertySource && Object.values(PROPERTY_SOURCES).includes(propertySource.toUpperCase())) {
+      filter.propertySource = propertySource.toUpperCase();
+    }
+
     if (furnishing) filter.furnishing = furnishing.toUpperCase();
     if (possessionStatus) filter.possessionStatus = possessionStatus.toUpperCase();
     if (isVerified === 'true') filter.isVerified = true;
@@ -74,15 +225,15 @@ const getProperties = async (req, res, next) => {
       if (maxPrice) filter.price.$lte = Number(maxPrice);
     }
 
-    // Area range
+    // Area range (Sq.Ft)
     if (minArea || maxArea) {
       filter.areaSqFt = {};
       if (minArea) filter.areaSqFt.$gte = Number(minArea);
       if (maxArea) filter.areaSqFt.$lte = Number(maxArea);
     }
 
-    // Bedrooms (BHK)
-    if (bedrooms) {
+    // Bedrooms (BHK) - only apply when not in Land mode
+    if (bedrooms && !isLandFilter) {
       const bhkList = bedrooms.toString().split(',').map((b) => parseInt(b.trim(), 10)).filter((n) => !isNaN(n));
       if (bhkList.length === 1) {
         filter.bedrooms = bhkList[0] >= 5 ? { $gte: 5 } : bhkList[0];
@@ -97,11 +248,17 @@ const getProperties = async (req, res, next) => {
 
     // Text search on title/address/locality
     if (search && search.trim()) {
-      filter.$or = [
-        { title: { $regex: search.trim(), $options: 'i' } },
-        { localityName: { $regex: search.trim(), $options: 'i' } },
-        { address: { $regex: search.trim(), $options: 'i' } },
-      ];
+      andConditions.push({
+        $or: [
+          { title: { $regex: search.trim(), $options: 'i' } },
+          { localityName: { $regex: search.trim(), $options: 'i' } },
+          { address: { $regex: search.trim(), $options: 'i' } },
+        ],
+      });
+    }
+
+    if (andConditions.length > 0) {
+      filter.$and = andConditions;
     }
 
     // Geospatial Radius Search if coordinates provided
@@ -129,7 +286,7 @@ const getProperties = async (req, res, next) => {
     // Execute query with pagination
     const [properties, totalCount] = await Promise.all([
       Property.find(filter)
-        .select('-clientSellerDetails')
+        .select('-clientSellerDetails -documents.propertyTaxReceipt.url -documents.electricityBill.url -documents.surveyPropertyCard.url -externalSourceDetails')
         .populate('owner', 'name phone avatar role')
         .populate('assignedAgent', 'name phone avatar')
         .populate('project', 'name slug reraNumber projectStatus images priceRange localityName')
@@ -147,10 +304,15 @@ const getProperties = async (req, res, next) => {
       savedPropertyIds = new Set(saved.map((s) => s.property.toString()));
     }
 
-    const formattedProperties = properties.map((prop) => ({
-      ...prop,
-      isSaved: savedPropertyIds.has(prop._id.toString()),
-    }));
+    const formattedProperties = properties.map((prop) => {
+      const sanitized = {
+        ...prop,
+        documentVerificationSummary: buildDocSummary(prop.documents),
+        isSaved: savedPropertyIds.has(prop._id.toString()),
+      };
+      delete sanitized.documents;
+      return sanitized;
+    });
 
     const totalPages = Math.ceil(totalCount / pageSize);
 
@@ -221,10 +383,14 @@ const getPropertyBySlug = async (req, res, next) => {
 
     if (!isPrivileged) {
       delete propertyObj.clientSellerDetails;
+      delete propertyObj.externalSourceDetails;
+      propertyObj.documentVerificationSummary = buildDocSummary(propertyObj.documents);
+      delete propertyObj.documents;
     }
 
     return sendSuccess(res, 'Property details retrieved', {
       ...propertyObj,
+      verificationMeta: computeVerificationMeta(propertyObj),
       isSaved,
     });
   } catch (error) {
@@ -310,8 +476,53 @@ const getSimilarProperties = async (req, res, next) => {
  */
 const createProperty = async (req, res, next) => {
   try {
-    const body = req.body;
-    const isSaveAsDraft = req.query.draft === 'true';
+    const body = { ...req.body };
+    const isSaveAsDraft = req.query.draft === 'true' || body.status === PROPERTY_STATUS.DRAFT;
+    const isStaffUser = req.user && [ROLES.SUPER_ADMIN, ROLES.MODERATOR, ROLES.CRM_MANAGER, ROLES.CONTENT_EDITOR].includes(req.user.role);
+
+    const rawTransactionType = (body.transactionType || body.purpose || 'BUY').toUpperCase();
+    const isLandTx =
+      rawTransactionType === 'LAND' ||
+      (body.category || '').toUpperCase() === 'LAND' ||
+      LAND_SUBTYPES_SET.has((body.subtype || '').toUpperCase());
+
+    const transactionType = isLandTx ? 'LAND' : (rawTransactionType === 'RENT' ? 'RENT' : 'BUY');
+    const purpose = rawTransactionType === 'RENT' && !isLandTx ? 'RENT' : 'BUY';
+    const category = isLandTx ? 'LAND' : (body.category || 'RESIDENTIAL').toUpperCase();
+
+    let landCategory = '';
+    if (isLandTx) {
+      landCategory = inferLandClassification(body.landCategory, body.subtype);
+      if (!landCategory || !LAND_CLASS_VALUES.includes(landCategory)) {
+        return sendError(
+          res,
+          'Land listings must select one of: Commercial, Residential, or Agriculture',
+          'INVALID_LAND_CATEGORY',
+          {},
+          400
+        );
+      }
+      // Replace BHK selector with Square Feet area selector for Land listings
+      body.bedrooms = 0;
+    }
+
+    const propertySource =
+      body.propertySource && Object.values(PROPERTY_SOURCES).includes(body.propertySource.toUpperCase())
+        ? body.propertySource.toUpperCase()
+        : PROPERTY_SOURCES.EXTERNAL_SOURCE;
+
+    const normalizedDocuments = normalizeMandatoryDocuments(body.documents || {});
+    const missingDocuments = getMissingMandatoryDocuments(normalizedDocuments);
+
+    if (!isSaveAsDraft && missingDocuments.length > 0) {
+      return sendError(
+        res,
+        `Mandatory documents required before submission: ${missingDocuments.join(', ')}`,
+        'MANDATORY_DOCUMENTS_REQUIRED',
+        { missingDocuments },
+        400
+      );
+    }
 
     // Unique slug generator
     const baseSlug = slugify(`${body.title} in ${body.localityName} nagpur`, { lower: true, strict: true });
@@ -323,7 +534,17 @@ const createProperty = async (req, res, next) => {
       name: { $regex: new RegExp(`^${body.localityName.trim()}$`, 'i') },
     });
 
-    const status = isSaveAsDraft ? PROPERTY_STATUS.DRAFT : PROPERTY_STATUS.PENDING_REVIEW;
+    // Every submitted property undergoes mandatory 7-day verification (drafts stay DRAFT)
+    const status = isSaveAsDraft
+      ? PROPERTY_STATUS.DRAFT
+      : (isStaffUser && body.status === PROPERTY_STATUS.LIVE ? PROPERTY_STATUS.LIVE : PROPERTY_STATUS.PENDING_REVIEW);
+
+    const verificationPeriodDays = await getVerificationPeriodDays();
+    const submittedAt = new Date();
+    const verificationDeadline = new Date(
+      submittedAt.getTime() + verificationPeriodDays * 24 * 60 * 60 * 1000
+    );
+
     const projectId = body.project && mongoose.Types.ObjectId.isValid(body.project) ? body.project : undefined;
 
     const isAgent = req.user && req.user.role === 'AGENT';
@@ -356,12 +577,38 @@ const createProperty = async (req, res, next) => {
       notes: body.clientSellerDetails?.notes || body.sellerNotes || '',
     };
 
+    const externalSourceDetails = {
+      sourceName: body.externalSourceDetails?.sourceName || '',
+      sellerEntity: body.externalSourceDetails?.sellerEntity || '',
+      referenceNumber: body.externalSourceDetails?.referenceNumber || '',
+      purchaseDate: body.externalSourceDetails?.purchaseDate || '',
+      notes: body.externalSourceDetails?.notes || '',
+    };
+
     const assignedAgents = Array.isArray(body.assignedAgents) && body.assignedAgents.length > 0
       ? body.assignedAgents
       : (body.assignedAgent ? [body.assignedAgent] : (isAgent ? [req.user._id] : []));
 
+    const verificationStage = isSaveAsDraft
+      ? 'NOT_SUBMITTED'
+      : (status === PROPERTY_STATUS.LIVE ? 'VERIFIED' : 'DOCUMENTS_SUBMITTED');
+
     const property = await Property.create({
       ...body,
+      purpose,
+      transactionType,
+      category,
+      landCategory,
+      propertySource,
+      externalSourceDetails,
+      documents: normalizedDocuments,
+      verificationPeriodDays,
+      verificationStage,
+      verificationSubmittedAt: isSaveAsDraft ? undefined : submittedAt,
+      verificationDeadline: isSaveAsDraft ? undefined : verificationDeadline,
+      isVerified: status === PROPERTY_STATUS.LIVE,
+      verifiedAt: status === PROPERTY_STATUS.LIVE ? submittedAt : undefined,
+      verifiedBy: status === PROPERTY_STATUS.LIVE ? req.user._id : undefined,
       images: normalizedImages,
       slug,
       locality: localityDoc ? localityDoc._id : undefined,
@@ -378,13 +625,14 @@ const createProperty = async (req, res, next) => {
       clientSellerDetails,
     });
 
-    // If submitted for review, create verification entry for moderators
+    // If submitted for review, create 7-day verification entry for moderators
     if (status === PROPERTY_STATUS.PENDING_REVIEW) {
-      const slaHours = 24; // 24-hour review SLA
       await Verification.create({
         property: property._id,
+        propertySource,
+        verificationPeriodDays,
         status: 'PENDING',
-        slaDeadline: new Date(Date.now() + slaHours * 60 * 60 * 1000),
+        slaDeadline: verificationDeadline,
       });
     }
 
@@ -393,12 +641,14 @@ const createProperty = async (req, res, next) => {
       action: isSaveAsDraft ? 'CREATE_DRAFT_PROPERTY' : 'SUBMIT_PROPERTY_FOR_REVIEW',
       targetType: 'PROPERTY',
       targetId: property._id,
-      notes: `Property titled "${property.title}" posted with status ${status}`,
+      notes: `Property titled "${property.title}" posted with status ${status} (${verificationPeriodDays}-day verification SLA)`,
     });
 
     return sendSuccess(
       res,
-      isSaveAsDraft ? 'Property draft saved successfully' : 'Property submitted for admin verification',
+      isSaveAsDraft
+        ? 'Property draft saved successfully'
+        : `Property submitted for mandatory ${verificationPeriodDays}-day verification before going live`,
       property,
       null,
       201
@@ -430,16 +680,43 @@ const updateProperty = async (req, res, next) => {
       return sendError(res, 'Unauthorized to edit this property listing', 'FORBIDDEN', {}, 403);
     }
 
-    // If owner edits a rejected listing, set status back to PENDING_REVIEW for re-moderation
+    // If owner edits a rejected listing, set status back to PENDING_REVIEW for 7-day re-moderation
     if (isOwner && property.status === PROPERTY_STATUS.REJECTED) {
+      const periodDays = await getVerificationPeriodDays();
+      const deadline = new Date(Date.now() + periodDays * 24 * 60 * 60 * 1000);
       req.body.status = PROPERTY_STATUS.PENDING_REVIEW;
       req.body.rejectionReason = '';
+      req.body.verificationPeriodDays = periodDays;
+      req.body.verificationStage = 'DOCUMENTS_SUBMITTED';
+      req.body.verificationSubmittedAt = new Date();
+      req.body.verificationDeadline = deadline;
 
       await Verification.create({
         property: property._id,
+        propertySource: req.body.propertySource || property.propertySource || 'EXTERNAL_SOURCE',
+        verificationPeriodDays: periodDays,
         status: 'PENDING',
-        slaDeadline: new Date(Date.now() + 24 * 60 * 60 * 1000),
+        slaDeadline: deadline,
       });
+    }
+
+    if (req.body.documents !== undefined) {
+      req.body.documents = normalizeMandatoryDocuments(req.body.documents, property.documents || {});
+    }
+
+    if (
+      req.body.transactionType === 'LAND' ||
+      req.body.category === 'LAND' ||
+      req.body.purpose === 'LAND'
+    ) {
+      req.body.transactionType = 'LAND';
+      req.body.category = 'LAND';
+      if (req.body.purpose === 'LAND') req.body.purpose = 'BUY';
+      req.body.landCategory = inferLandClassification(
+        req.body.landCategory ?? property.landCategory,
+        req.body.subtype ?? property.subtype
+      );
+      req.body.bedrooms = 0;
     }
 
     // Update location coordinates if provided
@@ -689,13 +966,138 @@ const deleteProperty = async (req, res, next) => {
   }
 };
 
+/**
+ * Get Authenticated User's Own Submitted Properties (with Verification & Documents Status)
+ */
+const getMyProperties = async (req, res, next) => {
+  try {
+    const userId = req.user._id;
+    const { status, propertySource, page = 1, limit = 30 } = req.query;
+    const pageNumber = Math.max(1, parseInt(page, 10) || 1);
+    const pageSize = Math.min(100, Math.max(1, parseInt(limit, 10) || 30));
+    const skip = (pageNumber - 1) * pageSize;
+
+    const filter = {
+      $or: [{ owner: userId }, { assignedAgent: userId }, { assignedAgents: userId }],
+    };
+    if (status && status !== 'ALL') filter.status = status;
+    if (propertySource && propertySource !== 'ALL') filter.propertySource = propertySource;
+
+    const [props, totalCount] = await Promise.all([
+      Property.find(filter)
+        .populate('project', 'name slug')
+        .populate('assignedAgent', 'name phone')
+        .sort({ createdAt: -1 })
+        .skip(skip)
+        .limit(pageSize)
+        .lean(),
+      Property.countDocuments(filter),
+    ]);
+
+    const enriched = props.map((prop) => ({
+      ...prop,
+      verificationMeta: computeVerificationMeta(prop),
+    }));
+
+    return sendSuccess(res, 'User properties retrieved successfully', enriched, {
+      totalCount,
+      page: pageNumber,
+      pageSize,
+      totalPages: Math.ceil(totalCount / pageSize),
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * Owner / Agent / Staff: Upload or Update Mandatory Verification Documents on a Property
+ */
+const updatePropertyDocuments = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    const property = await Property.findById(id);
+    if (!property) {
+      return sendError(res, 'Property not found', 'NOT_FOUND', {}, 404);
+    }
+
+    const isOwner = property.owner && property.owner.toString() === req.user._id.toString();
+    const isStaff = [ROLES.SUPER_ADMIN, ROLES.MODERATOR, ROLES.CRM_MANAGER].includes(req.user.role);
+    const isAssigned =
+      (property.assignedAgent && property.assignedAgent.toString() === req.user._id.toString()) ||
+      (Array.isArray(property.assignedAgents) && property.assignedAgents.some((a) => a.toString() === req.user._id.toString()));
+
+    if (!isOwner && !isStaff && !isAssigned) {
+      return sendError(res, 'Unauthorized to update documents for this property', 'FORBIDDEN', {}, 403);
+    }
+
+    if (req.body.propertySource && Object.values(PROPERTY_SOURCES).includes(req.body.propertySource)) {
+      property.propertySource = req.body.propertySource;
+    }
+    if (req.body.externalSourceDetails) {
+      property.externalSourceDetails = {
+        ...property.externalSourceDetails?.toObject?.(),
+        ...property.externalSourceDetails,
+        ...req.body.externalSourceDetails,
+      };
+    }
+
+    property.documents = normalizeMandatoryDocuments(req.body.documents || req.body, property.documents || {});
+    const missingDocuments = getMissingMandatoryDocuments(property.documents);
+
+    const periodDays = await getVerificationPeriodDays();
+    property.verificationPeriodDays = periodDays;
+    if (missingDocuments.length === 0 && property.verificationStage !== 'VERIFIED') {
+      property.verificationStage = 'DOCUMENTS_SUBMITTED';
+      if (!property.verificationSubmittedAt) {
+        property.verificationSubmittedAt = new Date();
+      }
+      if (!property.verificationDeadline) {
+        property.verificationDeadline = new Date(
+          new Date(property.verificationSubmittedAt).getTime() + periodDays * 24 * 60 * 60 * 1000
+        );
+      }
+      if (property.status === PROPERTY_STATUS.DRAFT || property.status === PROPERTY_STATUS.REJECTED) {
+        property.status = PROPERTY_STATUS.PENDING_REVIEW;
+        property.rejectionReason = '';
+      }
+    }
+
+    await property.save();
+
+    if (property.status === PROPERTY_STATUS.PENDING_REVIEW) {
+      await Verification.findOneAndUpdate(
+        { property: property._id, status: 'PENDING' },
+        {
+          $set: {
+            propertySource: property.propertySource,
+            verificationPeriodDays: periodDays,
+            slaDeadline: property.verificationDeadline,
+          },
+        },
+        { upsert: true, new: true }
+      );
+    }
+
+    return sendSuccess(res, 'Verification documents updated successfully', {
+      ...property.toObject(),
+      verificationMeta: computeVerificationMeta(property),
+      missingDocuments,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 module.exports = {
   getProperties,
+  getMyProperties,
   getPropertyBySlug,
   getPropertyById,
   getSimilarProperties,
   createProperty,
   updateProperty,
+  updatePropertyDocuments,
   uploadPropertyMedia,
   updatePropertyStatus,
   deleteProperty,

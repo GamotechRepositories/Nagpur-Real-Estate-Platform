@@ -36,6 +36,11 @@ import apiClient from '../../api/client';
 import PageHeader from '../../components/common/PageHeader';
 import Badge from '../../components/common/Badge';
 import { ConfirmModal } from '../../components/common/ConfirmModal';
+import MandatoryDocumentsSection from '../../components/common/MandatoryDocumentsSection';
+import {
+  DYNAMIC_FILTER_MATRIX,
+  LAND_CLASSIFICATIONS,
+} from '../../config/propertyFormats';
 
 export const getFullImageUrl = (url) => {
   if (!url) return '';
@@ -243,9 +248,19 @@ export const PropertyEditPage = () => {
   // 4. Form State
   const [formData, setFormData] = useState({
     title: '',
+    transactionType: 'BUY',
     purpose: 'BUY',
     category: 'RESIDENTIAL',
+    landCategory: '',
     subtype: 'FLAT',
+    propertySource: 'EXTERNAL_SOURCE',
+    externalSourceDetails: { sourceName: '', sellerEntity: '', referenceNumber: '', purchaseDate: '', notes: '' },
+    surveyNumber: '',
+    documents: {
+      propertyTaxReceipt: { url: '', fileName: '', docNumber: '', status: 'PENDING' },
+      electricityBill: { url: '', fileName: '', consumerNumber: '', status: 'PENDING' },
+      surveyPropertyCard: { url: '', fileName: '', cardNumber: '', status: 'PENDING' },
+    },
     condition: 'Ready to Move',
     ownershipType: 'Freehold',
     project: '',
@@ -341,11 +356,28 @@ export const PropertyEditPage = () => {
         return { url: p.url, caption: p.caption || '', isCover: !!p.isCover || idx === 0 };
       });
 
+      const isLoadedLand = property.transactionType === 'LAND' || property.category === 'LAND' || ['PLOT', 'COMMERCIAL_PLOT', 'RESIDENTIAL_PLOT', 'AGRICULTURAL_LAND', 'FARM_LAND'].includes(property.subtype);
       setFormData({
         title: property.title || '',
+        transactionType: isLoadedLand ? 'LAND' : (property.transactionType || property.purpose || 'BUY'),
         purpose: property.purpose || 'BUY',
-        category: property.category || 'RESIDENTIAL',
+        category: isLoadedLand ? 'LAND' : (property.category || 'RESIDENTIAL'),
+        landCategory: isLoadedLand ? (property.landCategory || 'RESIDENTIAL') : '',
         subtype: property.subtype || 'FLAT',
+        propertySource: property.propertySource || 'EXTERNAL_SOURCE',
+        externalSourceDetails: {
+          sourceName: property.externalSourceDetails?.sourceName || '',
+          sellerEntity: property.externalSourceDetails?.sellerEntity || '',
+          referenceNumber: property.externalSourceDetails?.referenceNumber || '',
+          purchaseDate: property.externalSourceDetails?.purchaseDate || '',
+          notes: property.externalSourceDetails?.notes || '',
+        },
+        surveyNumber: property.surveyNumber || '',
+        documents: {
+          propertyTaxReceipt: property.documents?.propertyTaxReceipt || { url: '', fileName: '', docNumber: '', status: 'PENDING' },
+          electricityBill: property.documents?.electricityBill || { url: '', fileName: '', consumerNumber: '', status: 'PENDING' },
+          surveyPropertyCard: property.documents?.surveyPropertyCard || { url: '', fileName: '', cardNumber: '', status: 'PENDING' },
+        },
         condition: property.condition || 'Ready to Move',
         ownershipType: property.ownershipType || 'Freehold',
         project: property.project?._id || property.project || '',
@@ -456,6 +488,43 @@ export const PropertyEditPage = () => {
         ...prev,
         [name]: type === 'checkbox' ? checked : value,
       };
+      if (name === 'transactionType' || name === 'purpose') {
+        const tx = value === 'LAND' ? 'LAND' : (value === 'RENT' ? 'RENT' : 'BUY');
+        updated.transactionType = tx;
+        updated.purpose = tx === 'LAND' ? 'BUY' : tx;
+        if (tx === 'LAND') {
+          updated.category = 'LAND';
+          updated.landCategory = updated.landCategory || 'COMMERCIAL';
+          updated.subtype =
+            updated.landCategory === 'AGRICULTURE'
+              ? 'AGRICULTURAL_LAND'
+              : updated.landCategory === 'RESIDENTIAL'
+              ? 'RESIDENTIAL_PLOT'
+              : 'COMMERCIAL_PLOT';
+          updated.bedrooms = 0;
+        } else {
+          updated.landCategory = '';
+          if (updated.category === 'LAND' || updated.category === 'AGRICULTURAL') {
+            updated.category = 'RESIDENTIAL';
+            updated.subtype = 'FLAT';
+          }
+        }
+      } else if (name === 'landCategory') {
+        updated.landCategory = value;
+        const match = LAND_CLASSIFICATIONS.find((l) => l.value === value);
+        if (match) updated.subtype = match.subtype;
+        updated.bedrooms = 0;
+      } else if (name === 'category') {
+        if (value === 'LAND') {
+          updated.transactionType = 'LAND';
+          updated.landCategory = updated.landCategory || 'COMMERCIAL';
+          updated.subtype = 'COMMERCIAL_PLOT';
+          updated.bedrooms = 0;
+        } else {
+          const validSubs = DYNAMIC_FILTER_MATRIX[updated.transactionType === 'RENT' ? 'RENT' : 'BUY']?.subtypesByCategory?.[value];
+          if (validSubs?.length) updated.subtype = validSubs[0].value;
+        }
+      }
       // Auto compute price per sq.ft if price or area changes
       if (name === 'price' || name === 'areaSqFt') {
         const p = Number(name === 'price' ? value : updated.price);
@@ -466,6 +535,23 @@ export const PropertyEditPage = () => {
       }
       return updated;
     });
+  };
+
+  const handleDocumentChange = (docKey, patch) => {
+    setFormData((prev) => ({
+      ...prev,
+      documents: {
+        ...prev.documents,
+        [docKey]: { ...(prev.documents?.[docKey] || {}), ...patch },
+      },
+    }));
+  };
+
+  const handleExternalSourceChange = (field, value) => {
+    setFormData((prev) => ({
+      ...prev,
+      externalSourceDetails: { ...(prev.externalSourceDetails || {}), [field]: value },
+    }));
   };
 
   const handleAmenityToggle = (amenity) => {
@@ -642,8 +728,14 @@ export const PropertyEditPage = () => {
 
     const customFields = (formData.customFields || []).filter((f) => f.label && f.label.trim());
 
+    const isLandMode = formData.transactionType === 'LAND' || formData.category === 'LAND';
     const payload = {
       ...formData,
+      transactionType: isLandMode ? 'LAND' : formData.transactionType || formData.purpose,
+      purpose: isLandMode ? 'BUY' : formData.purpose,
+      category: isLandMode ? 'LAND' : formData.category,
+      landCategory: isLandMode ? formData.landCategory || 'COMMERCIAL' : '',
+      bedrooms: isLandMode ? 0 : Number(formData.bedrooms) || 0,
       customFields,
       price: Number(formData.price),
       areaSqFt: Number(formData.areaSqFt) || 0,
@@ -655,7 +747,6 @@ export const PropertyEditPage = () => {
       bookingAmount: Number(formData.bookingAmount) || 0,
       maintenanceCharges: Number(formData.maintenanceCharges) || 0,
       securityDeposit: Number(formData.securityDeposit) || 0,
-      bedrooms: Number(formData.bedrooms) || 0,
       bathrooms: Number(formData.bathrooms) || 0,
       balconies: Number(formData.balconies) || 0,
       floor: Number(formData.floor) || 0,
@@ -707,8 +798,14 @@ export const PropertyEditPage = () => {
     );
   }
 
+  const isLandMode = formData.transactionType === 'LAND' || formData.category === 'LAND';
   const isCommercial = formData.category === 'COMMERCIAL' || formData.category === 'INDUSTRIAL';
-  const isPlot = formData.subtype === 'PLOT' || formData.category === 'AGRICULTURAL';
+  const isPlot = isLandMode || ['PLOT', 'COMMERCIAL_PLOT', 'RESIDENTIAL_PLOT', 'AGRICULTURAL_LAND'].includes(formData.subtype) || formData.category === 'AGRICULTURAL';
+  const txMatrix = DYNAMIC_FILTER_MATRIX[isLandMode ? 'LAND' : (formData.transactionType === 'RENT' ? 'RENT' : 'BUY')];
+  const dynamicSubtypes =
+    txMatrix?.subtypesByCategory?.[isLandMode ? (formData.landCategory || 'COMMERCIAL') : formData.category] ||
+    txMatrix?.subtypesByCategory?.RESIDENTIAL ||
+    [];
 
   return (
     <div className="w-full space-y-6 pb-20">
@@ -783,46 +880,63 @@ export const PropertyEditPage = () => {
               />
             </div>
 
-            {/* Purpose / Listing Type */}
+            {/* Transaction Type / Purpose */}
             <div>
               <label className="block text-[11px] font-bold text-slate-600 uppercase mb-1">
-                Listing Type (Purpose) *
+                Transaction Type *
               </label>
               <select
-                name="purpose"
-                value={formData.purpose}
+                name="transactionType"
+                value={isLandMode ? 'LAND' : formData.purpose}
                 onChange={handleChange}
-                className="w-full px-3 py-2 rounded-lg border border-slate-200 focus:border-teal-500 focus:outline-none text-xs bg-white"
+                className="w-full px-3 py-2 rounded-lg border border-slate-200 focus:border-teal-500 focus:outline-none text-xs bg-white font-semibold"
               >
-                <option value="BUY">For Sale (Buy)</option>
-                <option value="RENT">For Rent</option>
-                <option value="LEASE">For Lease</option>
-                <option value="PG">PG / Co-Living</option>
+                <option value="BUY">Buy</option>
+                <option value="RENT">Rent</option>
+                <option value="LAND">Land</option>
               </select>
             </div>
 
-            {/* Property Type / Category */}
-            <div>
-              <label className="block text-[11px] font-bold text-slate-600 uppercase mb-1">
-                Property Type / Category *
-              </label>
-              <select
-                name="category"
-                value={formData.category}
-                onChange={handleChange}
-                className="w-full px-3 py-2 rounded-lg border border-slate-200 focus:border-teal-500 focus:outline-none text-xs bg-white"
-              >
-                <option value="RESIDENTIAL">Residential</option>
-                <option value="COMMERCIAL">Commercial</option>
-                <option value="INDUSTRIAL">Industrial</option>
-                <option value="AGRICULTURAL">Agricultural Land</option>
-              </select>
-            </div>
+            {isLandMode ? (
+              <div>
+                <label className="block text-[11px] font-bold text-slate-600 uppercase mb-1">
+                  Land Classification (Restricted to 3) *
+                </label>
+                <select
+                  name="landCategory"
+                  value={formData.landCategory || 'COMMERCIAL'}
+                  onChange={handleChange}
+                  className="w-full px-3 py-2 rounded-lg border border-teal-300 bg-teal-50/40 focus:border-teal-500 focus:outline-none text-xs font-semibold text-teal-900"
+                >
+                  {LAND_CLASSIFICATIONS.map((c) => (
+                    <option key={c.value} value={c.value}>
+                      {c.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ) : (
+              <div>
+                <label className="block text-[11px] font-bold text-slate-600 uppercase mb-1">
+                  Property Category *
+                </label>
+                <select
+                  name="category"
+                  value={formData.category}
+                  onChange={handleChange}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-200 focus:border-teal-500 focus:outline-none text-xs bg-white"
+                >
+                  <option value="RESIDENTIAL">Residential</option>
+                  <option value="COMMERCIAL">Commercial</option>
+                  <option value="LAND">Land</option>
+                </select>
+              </div>
+            )}
 
             {/* Subtype */}
             <div>
               <label className="block text-[11px] font-bold text-slate-600 uppercase mb-1">
-                Property Category / Subtype *
+                Property Subtype *
               </label>
               <select
                 name="subtype"
@@ -830,16 +944,11 @@ export const PropertyEditPage = () => {
                 onChange={handleChange}
                 className="w-full px-3 py-2 rounded-lg border border-slate-200 focus:border-teal-500 focus:outline-none text-xs bg-white"
               >
-                <option value="FLAT">Apartment / Flat</option>
-                <option value="HOUSE_VILLA">Independent House / Villa</option>
-                <option value="PENTHOUSE">Penthouse</option>
-                <option value="PLOT">Residential / Commercial Plot</option>
-                <option value="COMMERCIAL_SHOP">Shop / Retail Showroom</option>
-                <option value="OFFICE">Office Space</option>
-                <option value="WAREHOUSE">Warehouse / Godown</option>
-                <option value="INDUSTRIAL_SHED">Industrial Shed / Factory</option>
-                <option value="FARM_HOUSE">Farm House</option>
-                <option value="AGRICULTURAL_LAND">Agricultural Land</option>
+                {dynamicSubtypes.map((st) => (
+                  <option key={st.value} value={st.value}>
+                    {st.label}
+                  </option>
+                ))}
               </select>
             </div>
 
@@ -1147,6 +1256,36 @@ export const PropertyEditPage = () => {
                 className="w-full px-3 py-2 rounded-lg border border-slate-200 text-xs font-mono"
               />
             </div>
+
+            {isPlot && (
+              <div>
+                <label className="block text-[11px] font-bold text-teal-800 uppercase mb-1">
+                  Land Area Presets (Replaces BHK for Land)
+                </label>
+                <div className="flex flex-wrap gap-1.5">
+                  {[1500, 3000, 5000, 10000, 21780, 43560].map((sq) => (
+                    <button
+                      key={sq}
+                      type="button"
+                      onClick={() =>
+                        setFormData((prev) => ({
+                          ...prev,
+                          areaSqFt: sq,
+                          plotAreaSqFt: sq,
+                        }))
+                      }
+                      className={`px-2 py-1 rounded text-[11px] font-mono border transition ${
+                        Number(formData.areaSqFt) === sq
+                          ? 'bg-teal-600 text-white border-teal-600 font-bold'
+                          : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                      }`}
+                    >
+                      {sq.toLocaleString('en-IN')} Sq.Ft
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
 
             {/* Bedrooms (BHK) */}
             {!isPlot && (
@@ -2276,6 +2415,18 @@ export const PropertyEditPage = () => {
             </div>
           )}
         </div>
+
+        {/* SECTION 10B: MANDATORY VERIFICATION DOCUMENTS & OWNERSHIP SOURCE */}
+        <MandatoryDocumentsSection
+          propertySource={formData.propertySource}
+          externalSourceDetails={formData.externalSourceDetails}
+          documents={formData.documents}
+          surveyNumber={formData.surveyNumber}
+          onChangeField={(field, val) => setFormData((prev) => ({ ...prev, [field]: val }))}
+          onChangeDocument={handleDocumentChange}
+          onChangeExternalSource={handleExternalSourceChange}
+          required={false}
+        />
 
         {/* =========================================================================
             SECTION 11: STATUS & BADGES MANAGEMENT

@@ -32,6 +32,8 @@ export const SettingsManagementPage = () => {
       validityDays: 90,
       reminderDays: [7, 1],
       maxFreePhotos: 15,
+      verificationPeriodDays: 7,
+      mandatoryDocumentsRequired: true,
     },
     contacts: {
       helplinePhone: '+91 712 2550100',
@@ -53,6 +55,8 @@ export const SettingsManagementPage = () => {
           validityDays: settings.listingConfig?.validityDays || 90,
           reminderDays: settings.listingConfig?.reminderDays || [7, 1],
           maxFreePhotos: settings.listingConfig?.maxFreePhotos || 15,
+          verificationPeriodDays: settings.listingConfig?.verificationPeriodDays || 7,
+          mandatoryDocumentsRequired: settings.listingConfig?.mandatoryDocumentsRequired ?? true,
         },
         contacts: {
           helplinePhone: settings.contacts?.helplinePhone || '+91 712 2550100',
@@ -246,6 +250,48 @@ export const SettingsManagementPage = () => {
                 }
                 className="w-full p-2 rounded-lg border border-slate-200 text-xs font-medium outline-none focus:border-slate-400"
               />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Mandatory Property Verification Period (Days)
+              </label>
+              <input
+                type="number"
+                min={1}
+                max={30}
+                value={formData.listingConfig.verificationPeriodDays}
+                onChange={(e) =>
+                  setFormData({
+                    ...formData,
+                    listingConfig: {
+                      ...formData.listingConfig,
+                      verificationPeriodDays: Number(e.target.value) || 7,
+                    },
+                  })
+                }
+                className="w-full p-2 rounded-lg border border-slate-200 text-xs font-mono font-bold outline-none focus:border-slate-400"
+              />
+            </div>
+
+            <div className="flex items-center pt-5">
+              <label className="flex items-center space-x-2 text-xs font-medium text-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={formData.listingConfig.mandatoryDocumentsRequired}
+                  onChange={(e) =>
+                    setFormData({
+                      ...formData,
+                      listingConfig: {
+                        ...formData.listingConfig,
+                        mandatoryDocumentsRequired: e.target.checked,
+                      },
+                    })
+                  }
+                  className="rounded text-teal-600 focus:ring-teal-500"
+                />
+                <span>Require 3 Mandatory Docs (Tax Receipt, Electricity Bill, Survey Card)</span>
+              </label>
             </div>
           </div>
         </div>

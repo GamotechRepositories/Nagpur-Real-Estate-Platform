@@ -13,6 +13,7 @@ import EmiCalculatorPage from './pages/Tools/EmiCalculator';
 import AreaConverterPage from './pages/Tools/AreaConverter';
 import LoanEnquiryPage from './pages/Tools/LoanEnquiry';
 import PostPropertyPage from './pages/PostProperty/Index';
+import DocumentVerificationPage from './pages/Verification/DocumentVerificationPage';
 import MyPropertiesPage from './pages/Account/MyProperties';
 import SavedPropertiesPage from './pages/Account/SavedProperties';
 import ContentDetailsPage from './pages/Content/ContentDetails';
@@ -85,6 +86,7 @@ function App() {
 
         {/* User & Owner Actions */}
         <Route path="post-property" element={<PostPropertyPage />} />
+        <Route path="document-verification" element={<DocumentVerificationPage />} />
         <Route path="account/my-properties" element={<MyPropertiesPage />} />
         <Route path="account/saved" element={<SavedPropertiesPage />} />
         <Route path="agent/dashboard" element={<Navigate to="/admin/leads" replace />} />

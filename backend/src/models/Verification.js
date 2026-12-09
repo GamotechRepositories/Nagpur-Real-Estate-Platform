@@ -19,12 +19,25 @@ const verificationSchema = new mongoose.Schema(
       default: 'PENDING',
       index: true,
     },
+    propertySource: {
+      type: String,
+      enum: ['COMPANY_OWNED', 'EXTERNAL_SOURCE'],
+      default: 'EXTERNAL_SOURCE',
+      index: true,
+    },
+    verificationPeriodDays: {
+      type: Number,
+      default: 7,
+    },
     checklist: {
       ownerIdentityVerified: { type: Boolean, default: false },
       propertyPhotosVerified: { type: Boolean, default: false },
       detailsVerified: { type: Boolean, default: false },
       duplicateListingChecked: { type: Boolean, default: false },
       locationAccuracyVerified: { type: Boolean, default: false },
+      propertyTaxReceiptVerified: { type: Boolean, default: false },
+      electricityBillVerified: { type: Boolean, default: false },
+      surveyPropertyCardVerified: { type: Boolean, default: false },
     },
     documentsChecked: [
       {

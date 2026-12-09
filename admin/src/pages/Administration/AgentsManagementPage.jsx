@@ -27,6 +27,11 @@ import Modal from '../../components/common/Modal';
 import ConfirmModal from '../../components/common/ConfirmModal';
 import EmptyState from '../../components/common/EmptyState';
 import PhotoUploader, { getFullImageUrl } from '../../components/common/PhotoUploader';
+import {
+  CompanyDetailsFields,
+  DEFAULT_COMPANY_DETAILS,
+} from '../../components/common/CompanyDetailsFields';
+import { downloadCompanyDetailsTemplate } from '../../config/propertyFormats';
 
 export const AgentsManagementPage = () => {
   const navigate = useNavigate();
@@ -54,6 +59,7 @@ export const AgentsManagementPage = () => {
     reraNumber: '',
     experienceYears: 5,
     areasServed: 'Besa, Wardha Road, Manish Nagar',
+    companyDetails: { ...DEFAULT_COMPANY_DETAILS },
   });
 
   const [editFormData, setEditFormData] = useState({
@@ -70,6 +76,7 @@ export const AgentsManagementPage = () => {
     status: 'ACTIVE',
     verificationStatus: 'VERIFIED',
     isAvailable: true,
+    companyDetails: { ...DEFAULT_COMPANY_DETAILS },
   });
 
   const { data: agents, isLoading } = useQuery({
@@ -101,6 +108,7 @@ export const AgentsManagementPage = () => {
         reraNumber: '',
         experienceYears: 5,
         areasServed: 'Besa, Wardha Road, Manish Nagar',
+        companyDetails: { ...DEFAULT_COMPANY_DETAILS },
       });
     },
   });
@@ -143,6 +151,13 @@ export const AgentsManagementPage = () => {
       status: agent.user?.status || 'ACTIVE',
       verificationStatus: agent.verificationStatus || 'VERIFIED',
       isAvailable: agent.isAvailable !== false,
+      companyDetails: {
+        ...DEFAULT_COMPANY_DETAILS,
+        ...(agent.companyDetails || {}),
+        serviceCategories: Array.isArray(agent.companyDetails?.serviceCategories)
+          ? agent.companyDetails.serviceCategories.join(', ')
+          : agent.companyDetails?.serviceCategories || '',
+      },
     });
     setEditModalOpen(true);
   };
@@ -246,13 +261,22 @@ export const AgentsManagementPage = () => {
         icon={UserCheck}
         breadcrumbs={[{ label: 'Agents' }]}
         actions={
-          <button
-            onClick={() => setModalOpen(true)}
-            className="inline-flex items-center space-x-1.5 py-2 px-3.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold shadow-2xs transition-colors"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>+ Onboard Agent</span>
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => downloadCompanyDetailsTemplate(agents || [])}
+              className="inline-flex items-center space-x-1.5 py-2 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold transition-colors"
+            >
+              <span>Company Format (CSV)</span>
+            </button>
+            <button
+              onClick={() => setModalOpen(true)}
+              className="inline-flex items-center space-x-1.5 py-2 px-3.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold shadow-2xs transition-colors"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>+ Onboard Agent</span>
+            </button>
+          </div>
         }
       />
 
@@ -589,6 +613,11 @@ export const AgentsManagementPage = () => {
                   className="w-full p-2 rounded-lg border border-slate-200 font-medium outline-none"
                 />
               </div>
+
+              <CompanyDetailsFields
+                companyDetails={formData.companyDetails}
+                onChange={(companyDetails) => setFormData({ ...formData, companyDetails })}
+              />
             </div>
 
             <div className="flex items-center justify-end space-x-2 pt-3 border-t border-slate-100">
@@ -807,6 +836,13 @@ export const AgentsManagementPage = () => {
                   className="w-4 h-4 text-teal-600 rounded focus:ring-teal-500"
                 />
               </div>
+
+              <CompanyDetailsFields
+                companyDetails={editFormData.companyDetails}
+                onChange={(companyDetails) =>
+                  setEditFormData({ ...editFormData, companyDetails })
+                }
+              />
             </div>
 
             <div className="flex items-center justify-end space-x-2 pt-3 border-t border-slate-100">

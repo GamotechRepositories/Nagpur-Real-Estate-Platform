@@ -30,7 +30,7 @@ class _MyPropertiesScreenState extends State<MyPropertiesScreen> {
 
   Future<void> _fetchMyProperties() async {
     try {
-      final res = await ApiClient().dio.get('/properties', queryParameters: {'limit': 50});
+      final res = await ApiClient().dio.get('/properties/my', queryParameters: {'limit': 50});
       final list = res.data?['data'] as List<dynamic>? ?? [];
       setState(() {
         _properties = list.map((p) => PropertyModel.fromJson(p)).toList();
@@ -230,8 +230,26 @@ class _MyPropertiesScreenState extends State<MyPropertiesScreen> {
                                   ),
                                   const SizedBox(height: 2),
                                   Text(
-                                    '${prop.localityName}, Nagpur • ${prop.bedrooms} BHK',
+                                    prop.isLand
+                                        ? '${prop.localityName} • ${prop.areaSqFt} Sq.Ft (${prop.landCategory.isNotEmpty ? prop.landCategory : 'LAND'})'
+                                        : '${prop.localityName}, Nagpur • ${prop.bedrooms} BHK',
                                     style: GoogleFonts.inter(fontSize: 11, color: AppColors.secondaryText),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Wrap(
+                                    spacing: 6,
+                                    runSpacing: 4,
+                                    children: [
+                                      Text(
+                                        prop.propertySource == 'COMPANY_OWNED' ? 'Company-Owned' : 'External Source',
+                                        style: GoogleFonts.inter(fontSize: 10, fontWeight: FontWeight.w600, color: AppColors.primaryGreen),
+                                      ),
+                                      if (prop.status == 'PENDING_REVIEW')
+                                        Text(
+                                          '• ${prop.verificationDaysRemaining}d left in ${prop.verificationPeriodDays}-day review',
+                                          style: GoogleFonts.inter(fontSize: 10, fontWeight: FontWeight.w600, color: Colors.amber.shade800),
+                                        ),
+                                    ],
                                   ),
                                   const SizedBox(height: 6),
                                   Row(

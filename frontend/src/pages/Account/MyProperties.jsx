@@ -10,7 +10,7 @@ const MyPropertiesPage = () => {
   const { data: properties, isLoading } = useQuery({
     queryKey: ['my-properties'],
     queryFn: async () => {
-      const res = await apiClient.get('/properties?limit=50');
+      const res = await apiClient.get('/properties/my?limit=50');
       return res.data?.data || [];
     },
   });
@@ -83,8 +83,18 @@ const MyPropertiesPage = () => {
                         </div>
                         <h3 className="font-serif text-base text-navy font-normal mt-1">{prop.title}</h3>
                         <p className="text-[11px] text-charcoal-muted font-sans mt-0.5">
-                          {prop.localityName} &bull; {prop.areaSqFt} Sq.Ft &bull; Submitted {formatDate(prop.createdAt)}
+                          {prop.localityName} &bull; {prop.areaSqFt} Sq.Ft &bull;{' '}
+                          {prop.propertySource === 'COMPANY_OWNED' ? 'Company-Owned' : 'External Source'} &bull;{' '}
+                          Submitted {formatDate(prop.createdAt)}
                         </p>
+                        {prop.status === 'PENDING_REVIEW' && (
+                          <p className="text-[11px] font-semibold text-amber-700 mt-1 flex items-center gap-1">
+                            <Clock className="w-3 h-3" />
+                            <span>
+                              {prop.verificationMeta?.daysRemaining ?? prop.verificationPeriodDays ?? 7} days left in mandatory 7-day verification
+                            </span>
+                          </p>
+                        )}
                       </div>
                     </div>
 

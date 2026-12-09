@@ -54,12 +54,11 @@ const Header = () => {
   const navLinks = [
     { label: 'Buy', path: '/properties?purpose=BUY' },
     { label: 'Rent', path: '/properties?purpose=RENT' },
-    { label: 'Plots', path: '/properties?category=PLOT' },
-    { label: 'Commercial', path: '/properties?category=COMMERCIAL' },
+    { label: 'Land', path: '/properties?transactionType=LAND&category=LAND' },
+    { label: 'Commercial', path: '/properties?purpose=BUY&category=COMMERCIAL' },
     { label: 'Projects', path: '/projects' },
     { label: 'Agents', path: '/agents' },
-    { label: 'Localities', path: '/localities' },
-    { label: 'Blog', path: '/blog' },
+    { label: 'Verification', path: '/document-verification' },
   ];
 
   return (

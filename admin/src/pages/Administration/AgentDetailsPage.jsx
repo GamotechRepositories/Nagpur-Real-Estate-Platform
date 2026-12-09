@@ -34,6 +34,11 @@ import PageHeader from '../../components/common/PageHeader';
 import Badge from '../../components/common/Badge';
 import Modal from '../../components/common/Modal';
 import PhotoUploader from '../../components/common/PhotoUploader';
+import {
+  CompanyDetailsFields,
+  CompanyDetailsCard,
+  DEFAULT_COMPANY_DETAILS,
+} from '../../components/common/CompanyDetailsFields';
 import { formatIndianPrice, formatDate } from '../../utils/formatters';
 
 export const AgentDetailsPage = () => {
@@ -65,6 +70,7 @@ export const AgentDetailsPage = () => {
     status: 'ACTIVE',
     verificationStatus: 'VERIFIED',
     isAvailable: true,
+    companyDetails: { ...DEFAULT_COMPANY_DETAILS },
   });
 
   const { data: agentData, isLoading, error } = useQuery({
@@ -285,6 +291,13 @@ export const AgentDetailsPage = () => {
         status: agent.user?.status || 'ACTIVE',
         verificationStatus: agent.verificationStatus || 'VERIFIED',
         isAvailable: agent.isAvailable !== false,
+        companyDetails: {
+          ...DEFAULT_COMPANY_DETAILS,
+          ...(agent.companyDetails || {}),
+          serviceCategories: Array.isArray(agent.companyDetails?.serviceCategories)
+            ? agent.companyDetails.serviceCategories.join(', ')
+            : agent.companyDetails?.serviceCategories || '',
+        },
       });
     }
     setIsEditModalOpen(true);
@@ -1231,6 +1244,9 @@ export const AgentDetailsPage = () => {
         </div>
       )}
 
+      {/* Standardized Company Details Profile Card */}
+      <CompanyDetailsCard agent={agent} />
+
       {/* Edit Agent Profile & Password Modal */}
       {isEditModalOpen && (
         <Modal
@@ -1395,6 +1411,13 @@ export const AgentDetailsPage = () => {
                   className="w-4 h-4 text-teal-600 rounded focus:ring-teal-500"
                 />
               </div>
+
+              <CompanyDetailsFields
+                companyDetails={editFormData.companyDetails}
+                onChange={(companyDetails) =>
+                  setEditFormData({ ...editFormData, companyDetails })
+                }
+              />
             </div>
 
             <div className="flex justify-end space-x-2 pt-3 border-t border-slate-200">

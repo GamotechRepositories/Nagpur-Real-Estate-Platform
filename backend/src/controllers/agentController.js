@@ -187,6 +187,47 @@ const getAgentById = async (req, res, next) => {
   }
 };
 
+const normalizeCompanyDetails = (raw = {}, existing = {}) => {
+  if (!raw || typeof raw !== 'object') return existing || {};
+  const src = existing?.toObject?.() || existing || {};
+  const services = raw.serviceCategories !== undefined
+    ? (Array.isArray(raw.serviceCategories)
+        ? raw.serviceCategories
+        : String(raw.serviceCategories)
+            .split(',')
+            .map((s) => s.trim())
+            .filter(Boolean))
+    : src.serviceCategories || [];
+
+  return {
+    companyName: raw.companyName !== undefined ? String(raw.companyName).trim() : src.companyName || '',
+    entityType: raw.entityType !== undefined ? String(raw.entityType).trim() : src.entityType || '',
+    gstNumber: raw.gstNumber !== undefined ? String(raw.gstNumber).trim().toUpperCase() : src.gstNumber || '',
+    panNumber: raw.panNumber !== undefined ? String(raw.panNumber).trim().toUpperCase() : src.panNumber || '',
+    cinOrRegistrationNumber:
+      raw.cinOrRegistrationNumber !== undefined ? String(raw.cinOrRegistrationNumber).trim().toUpperCase() : src.cinOrRegistrationNumber || '',
+    reraNumber: raw.reraNumber !== undefined ? String(raw.reraNumber).trim().toUpperCase() : src.reraNumber || '',
+    establishedYear:
+      raw.establishedYear !== undefined && raw.establishedYear !== ''
+        ? Number(raw.establishedYear)
+        : src.establishedYear,
+    teamSize:
+      raw.teamSize !== undefined && raw.teamSize !== ''
+        ? Number(raw.teamSize)
+        : src.teamSize,
+    registeredAddress: raw.registeredAddress !== undefined ? String(raw.registeredAddress).trim() : src.registeredAddress || '',
+    city: raw.city !== undefined ? String(raw.city).trim() : src.city || 'Nagpur',
+    state: raw.state !== undefined ? String(raw.state).trim() : src.state || 'Maharashtra',
+    pincode: raw.pincode !== undefined ? String(raw.pincode).trim() : src.pincode || '',
+    officialEmail: raw.officialEmail !== undefined ? String(raw.officialEmail).trim().toLowerCase() : src.officialEmail || '',
+    officialPhone: raw.officialPhone !== undefined ? String(raw.officialPhone).trim() : src.officialPhone || '',
+    websiteUrl: raw.websiteUrl !== undefined ? String(raw.websiteUrl).trim() : src.websiteUrl || '',
+    authorizedSignatory: raw.authorizedSignatory !== undefined ? String(raw.authorizedSignatory).trim() : src.authorizedSignatory || '',
+    designation: raw.designation !== undefined ? String(raw.designation).trim() : src.designation || '',
+    serviceCategories: services,
+  };
+};
+
 /**
  * Update Logged-in Agent Profile
  */
@@ -207,6 +248,7 @@ const updateMyAgentProfile = async (req, res, next) => {
       isAvailable,
       contactPhone,
       whatsappNumber,
+      companyDetails,
     } = req.body;
 
     if (agencyName !== undefined) profile.agencyName = agencyName;
@@ -218,6 +260,9 @@ const updateMyAgentProfile = async (req, res, next) => {
     if (isAvailable !== undefined) profile.isAvailable = isAvailable;
     if (contactPhone !== undefined) profile.contactPhone = contactPhone;
     if (whatsappNumber !== undefined) profile.whatsappNumber = whatsappNumber;
+    if (companyDetails !== undefined) {
+      profile.companyDetails = normalizeCompanyDetails(companyDetails, profile.companyDetails);
+    }
 
     await profile.save();
 
@@ -243,6 +288,7 @@ const createAgentByAdmin = async (req, res, next) => {
       experienceYears = 3,
       areasServed = ['Besa', 'Wardha Road'],
       propertyTypes = ['FLAT', 'PLOT', 'HOUSE_VILLA'],
+      companyDetails,
     } = req.body;
 
     if (!name || !phone) {
@@ -293,12 +339,22 @@ const createAgentByAdmin = async (req, res, next) => {
         verificationStatus: 'VERIFIED',
         isAvailable: true,
         contactPhone: phone.trim(),
+        companyDetails: normalizeCompanyDetails(companyDetails, {
+          companyName: agencyName ? agencyName.trim() : `${name.trim()} Real Estate`,
+          reraNumber: reraNumber ? reraNumber.trim() : '',
+          officialEmail: email ? email.trim().toLowerCase() : '',
+          officialPhone: phone.trim(),
+          authorizedSignatory: name.trim(),
+        }),
       });
     } else {
       if (agencyName) profile.agencyName = agencyName.trim();
       if (reraNumber) profile.reraNumber = reraNumber.trim();
       if (experienceYears) profile.experienceYears = Number(experienceYears) || 3;
       if (areasServed) profile.areasServed = Array.isArray(areasServed) ? areasServed : [areasServed];
+      if (companyDetails) {
+        profile.companyDetails = normalizeCompanyDetails(companyDetails, profile.companyDetails);
+      }
       profile.verificationStatus = 'VERIFIED';
     }
 
@@ -336,6 +392,7 @@ const updateAgentByAdmin = async (req, res, next) => {
       verificationStatus,
       contactPhone,
       whatsappNumber,
+      companyDetails,
     } = req.body;
 
     const profile = await AgentProfile.findOne({
@@ -421,6 +478,9 @@ const updateAgentByAdmin = async (req, res, next) => {
     if (verificationStatus !== undefined) profile.verificationStatus = verificationStatus;
     if (contactPhone !== undefined) profile.contactPhone = contactPhone.trim();
     if (whatsappNumber !== undefined) profile.whatsappNumber = whatsappNumber.trim();
+    if (companyDetails !== undefined) {
+      profile.companyDetails = normalizeCompanyDetails(companyDetails, profile.companyDetails);
+    }
 
     await profile.save();
 

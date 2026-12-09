@@ -7,9 +7,11 @@ export const PERMISSIONS = {
   // Overview Dashboard
   DASHBOARD_VIEW: 'dashboard.view',
 
-  // Moderation
+  // Moderation & Document Verification
   MODERATION_VIEW: 'moderation.view',
   MODERATION_REVIEW: 'moderation.review',
+  DOCUMENTS_VIEW: 'documents.view',
+  DOCUMENTS_VERIFY: 'documents.verify',
 
   // Listings Management
   LISTINGS_VIEW: 'listings.view',
@@ -91,6 +93,16 @@ export const PERMISSION_MODULES = [
         key: PERMISSIONS.MODERATION_REVIEW,
         label: 'Approve / Reject Listings',
         desc: 'Can approve or reject properties with custom reason',
+      },
+      {
+        key: PERMISSIONS.DOCUMENTS_VIEW,
+        label: 'View Document Verification Queue',
+        desc: 'Inspect Company-Owned & External Source property compliance documents',
+      },
+      {
+        key: PERMISSIONS.DOCUMENTS_VERIFY,
+        label: 'Verify Property Documents (7-Day SLA)',
+        desc: 'Verify Tax Receipt, Electricity Bill & Survey Card documents',
       },
     ],
   },

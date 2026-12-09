@@ -11,7 +11,13 @@ const Project = require('../models/Project');
 const { sendNotification } = require('../services/notificationService');
 const { logAudit } = require('../services/auditService');
 const { sendSuccess, sendError } = require('../utils/response');
-const { PROPERTY_STATUS, ROLES, NOTIFICATION_TYPES } = require('../constants');
+const {
+  PROPERTY_STATUS,
+  PROPERTY_SOURCES,
+  MANDATORY_VERIFICATION_PERIOD_DAYS,
+  ROLES,
+  NOTIFICATION_TYPES,
+} = require('../constants');
 
 /**
  * Admin Dashboard Overview with Live Database Aggregations
@@ -303,6 +309,7 @@ const approveProperty = async (req, res, next) => {
 
     property.status = PROPERTY_STATUS.LIVE;
     property.isVerified = true;
+    property.verificationStage = 'VERIFIED';
     property.verifiedAt = new Date();
     property.verifiedBy = req.user._id;
     property.expiresAt = expiresAt;
@@ -378,6 +385,7 @@ const rejectProperty = async (req, res, next) => {
     property.status = PROPERTY_STATUS.REJECTED;
     property.rejectionReason = rejectionReason;
     property.reviewNotes = reviewNotes || '';
+    property.verificationStage = 'REJECTED';
     property.isVerified = false;
     await property.save();
 
@@ -424,26 +432,50 @@ const rejectProperty = async (req, res, next) => {
  */
 const getAllListings = async (req, res, next) => {
   try {
-    const { status, purpose, locality, search, page = 1, limit = 15 } = req.query;
+    const {
+      status,
+      purpose,
+      transactionType,
+      category,
+      landCategory,
+      propertySource,
+      locality,
+      search,
+      page = 1,
+      limit = 15,
+    } = req.query;
     const pageNumber = Math.max(1, parseInt(page, 10) || 1);
     const pageSize = Math.min(100, Math.max(1, parseInt(limit, 10) || 15));
     const skip = (pageNumber - 1) * pageSize;
 
     const filter = {};
     if (status) filter.status = status;
-    if (purpose) filter.purpose = purpose;
+    if (purpose === 'LAND' || transactionType === 'LAND') {
+      filter.$or = [{ category: 'LAND' }, { transactionType: 'LAND' }];
+    } else if (purpose) {
+      filter.purpose = purpose;
+    }
+    if (category) filter.category = category;
+    if (landCategory) filter.landCategory = landCategory;
+    if (propertySource) filter.propertySource = propertySource;
     if (locality) filter.localityName = { $regex: new RegExp(locality, 'i') };
     if (search) {
-      filter.$or = [
+      const searchCond = [
         { title: { $regex: search, $options: 'i' } },
         { localityName: { $regex: search, $options: 'i' } },
       ];
+      if (filter.$or) {
+        filter.$and = [{ $or: filter.$or }, { $or: searchCond }];
+        delete filter.$or;
+      } else {
+        filter.$or = searchCond;
+      }
     }
 
     const [listings, totalCount] = await Promise.all([
       Property.find(filter)
         .select(
-          'title slug price priceUnit areaSqFt areaUnit bedrooms bathrooms subtype purpose status isVerified isFeatured coverImage images localityName reraNumber address pincode description expiresAt createdAt owner assignedAgent assignedAgents project clientSellerDetails'
+          'title slug price priceUnit areaSqFt areaUnit carpetAreaSqFt builtUpAreaSqFt plotAreaSqFt roadWidthFt bedrooms bathrooms subtype purpose transactionType category landCategory propertySource externalSourceDetails documents surveyNumber approvedBy ownershipType status isVerified isFeatured coverImage images localityName reraNumber address pincode description verificationPeriodDays verificationStage verificationSubmittedAt verificationDeadline expiresAt createdAt owner assignedAgent assignedAgents project clientSellerDetails'
         )
         .populate('owner', 'name phone email role')
         .populate('assignedAgent', 'name phone role email')
@@ -462,6 +494,222 @@ const getAllListings = async (req, res, next) => {
       pageSize,
       totalPages: Math.ceil(totalCount / pageSize),
     });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * Document Verification Queue (Company-Owned & External Source Properties, 7-Day SLA)
+ */
+const getDocumentVerifications = async (req, res, next) => {
+  try {
+    const {
+      propertySource = 'ALL',
+      docStatus = 'ALL',
+      listingStatus = 'ALL',
+      search = '',
+      page = 1,
+      limit = 20,
+    } = req.query;
+
+    const pageNumber = Math.max(1, parseInt(page, 10) || 1);
+    const pageSize = Math.min(100, Math.max(1, parseInt(limit, 10) || 20));
+    const skip = (pageNumber - 1) * pageSize;
+
+    const filter = {};
+    if (propertySource && propertySource !== 'ALL' && Object.values(PROPERTY_SOURCES).includes(propertySource)) {
+      filter.propertySource = propertySource;
+    }
+    if (listingStatus && listingStatus !== 'ALL') {
+      filter.status = listingStatus;
+    }
+
+    const andConditions = [];
+    if (docStatus && docStatus !== 'ALL') {
+      const ds = docStatus.toUpperCase();
+      if (ds === 'MISSING') {
+        andConditions.push({
+          $or: [
+            { 'documents.propertyTaxReceipt.url': { $in: ['', null] } },
+            { 'documents.electricityBill.url': { $in: ['', null] } },
+            { 'documents.surveyPropertyCard.url': { $in: ['', null] } },
+            { documents: { $exists: false } },
+          ],
+        });
+      } else if (ds === 'VERIFIED') {
+        andConditions.push({
+          'documents.propertyTaxReceipt.status': 'VERIFIED',
+          'documents.electricityBill.status': 'VERIFIED',
+          'documents.surveyPropertyCard.status': 'VERIFIED',
+        });
+      } else {
+        andConditions.push({
+          $or: [
+            { 'documents.propertyTaxReceipt.status': ds },
+            { 'documents.electricityBill.status': ds },
+            { 'documents.surveyPropertyCard.status': ds },
+          ],
+        });
+      }
+    }
+
+    if (search && search.trim()) {
+      const rx = new RegExp(search.trim(), 'i');
+      andConditions.push({
+        $or: [
+          { title: rx },
+          { localityName: rx },
+          { surveyNumber: rx },
+          { 'externalSourceDetails.sourceName': rx },
+        ],
+      });
+    }
+
+    if (andConditions.length > 0) {
+      filter.$and = andConditions;
+    }
+
+    const [items, totalCount, companyOwnedCount, externalSourceCount, fullyVerifiedCount, pendingReviewCount] = await Promise.all([
+      Property.find(filter)
+        .select(
+          'title slug category transactionType landCategory purpose status price areaSqFt localityName city propertySource externalSourceDetails documents surveyNumber verificationPeriodDays verificationStage verificationSubmittedAt verificationDeadline verifiedAt createdAt owner assignedAgent coverImage'
+        )
+        .populate('owner', 'name phone email role')
+        .populate('assignedAgent', 'name phone email')
+        .sort({ verificationSubmittedAt: -1, createdAt: -1 })
+        .skip(skip)
+        .limit(pageSize)
+        .lean(),
+      Property.countDocuments(filter),
+      Property.countDocuments({ propertySource: PROPERTY_SOURCES.COMPANY_OWNED }),
+      Property.countDocuments({ $or: [{ propertySource: PROPERTY_SOURCES.EXTERNAL_SOURCE }, { propertySource: { $exists: false } }] }),
+      Property.countDocuments({
+        'documents.propertyTaxReceipt.status': 'VERIFIED',
+        'documents.electricityBill.status': 'VERIFIED',
+        'documents.surveyPropertyCard.status': 'VERIFIED',
+      }),
+      Property.countDocuments({ status: PROPERTY_STATUS.PENDING_REVIEW }),
+    ]);
+
+    return sendSuccess(res, 'Document verification records retrieved', items, {
+      totalCount,
+      page: pageNumber,
+      pageSize,
+      totalPages: Math.ceil(totalCount / pageSize),
+      summary: {
+        companyOwnedCount,
+        externalSourceCount,
+        fullyVerifiedCount,
+        pendingReviewCount,
+      },
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * Review / Verify Individual Mandatory Document on a Property
+ */
+const reviewPropertyDocument = async (req, res, next) => {
+  try {
+    const { propertyId } = req.params;
+    const { docKey, status, notes, docNumber, propertySource, externalSourceDetails } = req.body;
+
+    const validDocKeys = ['propertyTaxReceipt', 'electricityBill', 'surveyPropertyCard'];
+    if (!validDocKeys.includes(docKey)) {
+      return sendError(res, 'Invalid mandatory document key', 'VALIDATION_ERROR', {}, 400);
+    }
+    if (!['PENDING', 'VERIFIED', 'REJECTED', 'MISSING'].includes(status)) {
+      return sendError(res, 'Invalid document status', 'VALIDATION_ERROR', {}, 400);
+    }
+
+    const property = await Property.findById(propertyId);
+    if (!property) {
+      return sendError(res, 'Property not found', 'NOT_FOUND', {}, 404);
+    }
+
+    if (propertySource && Object.values(PROPERTY_SOURCES).includes(propertySource)) {
+      property.propertySource = propertySource;
+    }
+    if (externalSourceDetails && typeof externalSourceDetails === 'object') {
+      property.externalSourceDetails = {
+        ...(property.externalSourceDetails?.toObject?.() || property.externalSourceDetails || {}),
+        ...externalSourceDetails,
+      };
+    }
+
+    if (!property.documents) property.documents = {};
+    const existingDoc = property.documents[docKey]?.toObject?.() || property.documents[docKey] || {};
+    const numberField =
+      docKey === 'electricityBill'
+        ? 'consumerNumber'
+        : docKey === 'surveyPropertyCard'
+        ? 'cardNumber'
+        : 'docNumber';
+
+    property.documents[docKey] = {
+      ...existingDoc,
+      status,
+      notes: notes !== undefined ? notes : existingDoc.notes || '',
+      [numberField]: docNumber !== undefined ? docNumber : existingDoc[numberField] || '',
+      verifiedAt: status === 'VERIFIED' ? new Date() : existingDoc.verifiedAt,
+      verifiedBy: status === 'VERIFIED' ? req.user._id : existingDoc.verifiedBy,
+    };
+
+    const allDocs = property.documents;
+    const statuses = validDocKeys.map((k) => allDocs?.[k]?.status || (allDocs?.[k]?.url ? 'PENDING' : 'MISSING'));
+    if (statuses.some((s) => s === 'REJECTED')) {
+      property.verificationStage = 'REJECTED';
+    } else if (statuses.every((s) => s === 'VERIFIED')) {
+      property.verificationStage = 'VERIFIED';
+    } else if (statuses.some((s) => s === 'PENDING' || s === 'VERIFIED')) {
+      property.verificationStage = 'UNDER_REVIEW';
+    } else {
+      property.verificationStage = 'NOT_SUBMITTED';
+    }
+
+    if (!property.verificationPeriodDays) {
+      property.verificationPeriodDays = MANDATORY_VERIFICATION_PERIOD_DAYS;
+    }
+    if (!property.verificationSubmittedAt) {
+      property.verificationSubmittedAt = property.createdAt || new Date();
+    }
+    if (!property.verificationDeadline) {
+      property.verificationDeadline = new Date(
+        new Date(property.verificationSubmittedAt).getTime() +
+          property.verificationPeriodDays * 24 * 60 * 60 * 1000
+      );
+    }
+
+    property.markModified('documents');
+    await property.save();
+
+    const checklistField = `${docKey}Verified`;
+    await Verification.findOneAndUpdate(
+      { property: property._id },
+      {
+        $set: {
+          propertySource: property.propertySource,
+          verificationPeriodDays: property.verificationPeriodDays,
+          slaDeadline: property.verificationDeadline,
+          [`checklist.${checklistField}`]: status === 'VERIFIED',
+          reviewer: req.user._id,
+        },
+      },
+      { upsert: true }
+    );
+
+    await logAudit({
+      req,
+      action: 'REVIEW_PROPERTY_DOCUMENT',
+      targetType: 'PROPERTY',
+      targetId: property._id,
+      notes: `Document "${docKey}" marked as ${status} (${property.propertySource}) by ${req.user.name}`,
+    });
+
+    return sendSuccess(res, 'Property document verification updated', property);
   } catch (error) {
     next(error);
   }
@@ -645,7 +893,15 @@ const updateSettings = async (req, res, next) => {
       settings = new AppSettings({ key: 'GENERAL_CONFIG' });
     }
 
-    Object.assign(settings, req.body);
+    if (req.body.leadRouting) {
+      settings.leadRouting = { ...(settings.leadRouting?.toObject?.() || {}), ...req.body.leadRouting };
+    }
+    if (req.body.listingConfig) {
+      settings.listingConfig = { ...(settings.listingConfig?.toObject?.() || {}), ...req.body.listingConfig };
+    }
+    if (req.body.contacts) {
+      settings.contacts = { ...(settings.contacts?.toObject?.() || {}), ...req.body.contacts };
+    }
     await settings.save();
 
     await logAudit({
@@ -1051,6 +1307,8 @@ module.exports = {
   getModerationQueue,
   approveProperty,
   rejectProperty,
+  getDocumentVerifications,
+  reviewPropertyDocument,
   getAllListings,
   togglePropertyBadges,
   renewListing,

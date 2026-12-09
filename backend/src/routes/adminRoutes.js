@@ -72,6 +72,19 @@ router.post(
   adminController.rejectProperty
 );
 
+// Document Verification (Company-Owned & External Source Properties, 7-Day SLA)
+router.get(
+  '/document-verifications',
+  requirePermission(PERMISSIONS.MODERATION_VIEW, PERMISSIONS.DOCUMENTS_VIEW, PERMISSIONS.LISTINGS_VIEW),
+  adminController.getDocumentVerifications
+);
+
+router.patch(
+  '/document-verifications/:propertyId/document',
+  requirePermission(PERMISSIONS.MODERATION_REVIEW, PERMISSIONS.DOCUMENTS_VERIFY, PERMISSIONS.LISTINGS_EDIT),
+  adminController.reviewPropertyDocument
+);
+
 // Listings management
 router.get(
   '/listings',

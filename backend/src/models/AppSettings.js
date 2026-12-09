@@ -40,6 +40,14 @@ const appSettingsSchema = new mongoose.Schema(
         type: Number,
         default: 15,
       },
+      mandatoryDocumentsRequired: {
+        type: Boolean,
+        default: true,
+      },
+      verificationPeriodDays: {
+        type: Number,
+        default: 7,
+      },
     },
     contacts: {
       helplinePhone: {

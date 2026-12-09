@@ -1,5 +1,11 @@
 const express = require('express');
 const router = express.Router();
+const {
+  PROPERTY_DATA_FORMAT,
+  COMPANY_DETAILS_FORMAT,
+  DYNAMIC_FILTER_MATRIX,
+} = require('../constants');
+const { sendSuccess } = require('../utils/response');
 
 const authRoutes = require('./authRoutes');
 const propertyRoutes = require('./propertyRoutes');
@@ -21,9 +27,18 @@ const contactRoutes = require('./contactRoutes');
 router.get('/health', (req, res) => {
   res.status(200).json({
     status: 'online',
-    platform: 'Nagpur Real Estate Platform API',
+    platform: 'Zameen Par Real Estate Platform API',
     version: '1.0.0',
     timestamp: new Date().toISOString(),
+  });
+});
+
+// Standardized Format Templates & Dynamic Filter Matrix (Public)
+router.get('/templates/formats', (req, res) => {
+  return sendSuccess(res, 'Standardized Zameen Par formats retrieved', {
+    propertyDataFormat: PROPERTY_DATA_FORMAT,
+    companyDetailsFormat: COMPANY_DETAILS_FORMAT,
+    dynamicFilterMatrix: DYNAMIC_FILTER_MATRIX,
   });
 });
 

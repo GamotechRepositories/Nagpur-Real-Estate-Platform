@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
+import '../../core/constants/zameen_formats.dart';
 import '../../core/widgets/property_card.dart';
 import '../../providers/property_provider.dart';
 import '../home/widgets/hero_search_widget.dart';
@@ -27,10 +28,13 @@ class _PropertyListScreenState extends State<PropertyListScreen> {
   void _openFilterSheet(BuildContext context) {
     final prov = Provider.of<PropertyProvider>(context, listen: false);
 
+    String tempTab = prov.activeTab;
     String tempLocality = prov.selectedLocality.isEmpty ? 'All Localities' : prov.selectedLocality;
+    String tempCategory = prov.selectedCategory;
     String tempType = prov.selectedPropertyType;
     String tempBudget = prov.selectedBudget;
     String tempBeds = prov.selectedBedrooms;
+    String tempArea = prov.selectedAreaRange;
 
     showModalBottomSheet(
       context: context,
@@ -43,11 +47,20 @@ class _PropertyListScreenState extends State<PropertyListScreen> {
       builder: (ctx) {
         return StatefulBuilder(
           builder: (ctx, setModalState) {
+            final isLand = tempTab == 'Land';
+            final categories = ZameenFormats.categoriesForTab(tempTab);
+            final safeCategory = categories.any((c) => c.value == tempCategory) ? tempCategory : '';
+            final types = ZameenFormats.propertyTypesForFilter(tempTab, safeCategory);
+            final safeType = types.any((t) => t.value == tempType) ? tempType : '';
+            final budgets = ZameenFormats.budgetOptionsForTab(tempTab);
+            final safeBudget = budgets.any((b) => b.value == tempBudget) ? tempBudget : '';
+            final showBhk = !isLand && safeCategory != 'COMMERCIAL';
+
             final bottomNavPadding = MediaQuery.of(ctx).padding.bottom;
             final keyboardPadding = MediaQuery.of(ctx).viewInsets.bottom;
             return SafeArea(
               top: false,
-              child: Padding(
+              child: SingleChildScrollView(
                 padding: EdgeInsets.fromLTRB(
                   20,
                   20,
@@ -62,7 +75,7 @@ class _PropertyListScreenState extends State<PropertyListScreen> {
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Text(
-                        'Filter Properties',
+                        'Dynamic Filters ($tempTab)',
                         style: GoogleFonts.inter(
                           fontSize: 17,
                           fontWeight: FontWeight.bold,
@@ -86,7 +99,76 @@ class _PropertyListScreenState extends State<PropertyListScreen> {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 14),
+                  const SizedBox(height: 10),
+
+                  // Transaction Type Tabs
+                  Row(
+                    children: ['Buy', 'Rent', 'Land'].map((tab) {
+                      final active = tempTab == tab;
+                      return Expanded(
+                        child: GestureDetector(
+                          onTap: () {
+                            setModalState(() {
+                              tempTab = tab;
+                              tempCategory = '';
+                              tempType = '';
+                              tempBudget = '';
+                              tempBeds = '';
+                              tempArea = '';
+                            });
+                          },
+                          child: Container(
+                            margin: const EdgeInsets.only(right: 6),
+                            padding: const EdgeInsets.symmetric(vertical: 8),
+                            decoration: BoxDecoration(
+                              color: active ? AppColors.primaryGreen : AppColors.lightGrey,
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(
+                                color: active ? AppColors.primaryGreen : AppColors.borderGrey,
+                              ),
+                            ),
+                            alignment: Alignment.center,
+                            child: Text(
+                              tab,
+                              style: GoogleFonts.inter(
+                                fontSize: 12,
+                                fontWeight: FontWeight.bold,
+                                color: active ? Colors.white : AppColors.primaryText,
+                              ),
+                            ),
+                          ),
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                  const SizedBox(height: 12),
+
+                  // Dynamic Category
+                  Text(
+                    isLand ? 'Land Category (Commercial / Residential / Agriculture)' : 'Property Category',
+                    style: GoogleFonts.inter(fontSize: 11.5, fontWeight: FontWeight.w600, color: AppColors.primaryText),
+                  ),
+                  const SizedBox(height: 6),
+                  DropdownButtonFormField<String>(
+                    value: safeCategory,
+                    decoration: const InputDecoration(
+                      contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                      fillColor: AppColors.lightGrey,
+                      filled: true,
+                    ),
+                    items: categories
+                        .map((c) => DropdownMenuItem(value: c.value, child: Text(c.label, style: const TextStyle(fontSize: 13))))
+                        .toList(),
+                    onChanged: (val) {
+                      if (val != null) {
+                        setModalState(() {
+                          tempCategory = val;
+                          tempType = '';
+                        });
+                      }
+                    },
+                  ),
+                  const SizedBox(height: 12),
 
                   // Locality
                   Text('Nagpur Locality', style: GoogleFonts.inter(fontSize: 11.5, fontWeight: FontWeight.w600, color: AppColors.primaryText)),
@@ -108,17 +190,17 @@ class _PropertyListScreenState extends State<PropertyListScreen> {
                   const SizedBox(height: 12),
 
                   // Property Type
-                  Text('Property Type', style: GoogleFonts.inter(fontSize: 11.5, fontWeight: FontWeight.w600, color: AppColors.primaryText)),
+                  Text('Property Subtype', style: GoogleFonts.inter(fontSize: 11.5, fontWeight: FontWeight.w600, color: AppColors.primaryText)),
                   const SizedBox(height: 6),
                   DropdownButtonFormField<String>(
-                    value: tempType,
+                    value: safeType,
                     decoration: const InputDecoration(
                       contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                       fillColor: AppColors.lightGrey,
                       filled: true,
                     ),
-                    items: kPropertyTypes
-                        .map((t) => DropdownMenuItem(value: t['value']!, child: Text(t['label']!, style: const TextStyle(fontSize: 13))))
+                    items: types
+                        .map((t) => DropdownMenuItem(value: t.value, child: Text(t.label, style: const TextStyle(fontSize: 13))))
                         .toList(),
                     onChanged: (val) {
                       if (val != null) setModalState(() => tempType = val);
@@ -127,17 +209,17 @@ class _PropertyListScreenState extends State<PropertyListScreen> {
                   const SizedBox(height: 12),
 
                   // Budget Range
-                  Text('Price Range', style: GoogleFonts.inter(fontSize: 11.5, fontWeight: FontWeight.w600, color: AppColors.primaryText)),
+                  Text(tempTab == 'Rent' ? 'Monthly Rent' : 'Budget Range', style: GoogleFonts.inter(fontSize: 11.5, fontWeight: FontWeight.w600, color: AppColors.primaryText)),
                   const SizedBox(height: 6),
                   DropdownButtonFormField<String>(
-                    value: tempBudget,
+                    value: safeBudget,
                     decoration: const InputDecoration(
                       contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                       fillColor: AppColors.lightGrey,
                       filled: true,
                     ),
-                    items: kBudgetOptions
-                        .map((b) => DropdownMenuItem(value: b['value']!, child: Text(b['label']!, style: const TextStyle(fontSize: 13))))
+                    items: budgets
+                        .map((b) => DropdownMenuItem(value: b.value, child: Text(b.label, style: const TextStyle(fontSize: 13))))
                         .toList(),
                     onChanged: (val) {
                       if (val != null) setModalState(() => tempBudget = val);
@@ -145,32 +227,57 @@ class _PropertyListScreenState extends State<PropertyListScreen> {
                   ),
                   const SizedBox(height: 12),
 
-                  // Bedrooms
-                  Text('Bedrooms', style: GoogleFonts.inter(fontSize: 11.5, fontWeight: FontWeight.w600, color: AppColors.primaryText)),
-                  const SizedBox(height: 6),
-                  DropdownButtonFormField<String>(
-                    value: tempBeds,
-                    decoration: const InputDecoration(
-                      contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                      fillColor: AppColors.lightGrey,
-                      filled: true,
+                  // Bedrooms OR Square Feet Area Selector
+                  if (showBhk) ...[
+                    Text('Bedrooms (BHK)', style: GoogleFonts.inter(fontSize: 11.5, fontWeight: FontWeight.w600, color: AppColors.primaryText)),
+                    const SizedBox(height: 6),
+                    DropdownButtonFormField<String>(
+                      value: tempBeds,
+                      decoration: const InputDecoration(
+                        contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                        fillColor: AppColors.lightGrey,
+                        filled: true,
+                      ),
+                      items: ZameenFormats.bedroomOptions
+                          .map((bd) => DropdownMenuItem(value: bd.value, child: Text(bd.label, style: const TextStyle(fontSize: 13))))
+                          .toList(),
+                      onChanged: (val) {
+                        if (val != null) setModalState(() => tempBeds = val);
+                      },
                     ),
-                    items: kBedroomOptions
-                        .map((bd) => DropdownMenuItem(value: bd['value']!, child: Text(bd['label']!, style: const TextStyle(fontSize: 13))))
-                        .toList(),
-                    onChanged: (val) {
-                      if (val != null) setModalState(() => tempBeds = val);
-                    },
-                  ),
+                  ] else ...[
+                    Text(
+                      isLand ? 'Plot / Land Area (Square Feet)' : 'Area Range (Sq.Ft)',
+                      style: GoogleFonts.inter(fontSize: 11.5, fontWeight: FontWeight.w600, color: AppColors.primaryText),
+                    ),
+                    const SizedBox(height: 6),
+                    DropdownButtonFormField<String>(
+                      value: tempArea,
+                      decoration: const InputDecoration(
+                        contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                        fillColor: AppColors.lightGrey,
+                        filled: true,
+                      ),
+                      items: ZameenFormats.landSqFtOptions
+                          .map((ar) => DropdownMenuItem(value: ar.value, child: Text(ar.label, style: const TextStyle(fontSize: 13))))
+                          .toList(),
+                      onChanged: (val) {
+                        if (val != null) setModalState(() => tempArea = val);
+                      },
+                    ),
+                  ],
                   const SizedBox(height: 20),
 
                   ElevatedButton(
                     onPressed: () {
+                      prov.setActiveTab(tempTab);
                       prov.setFilters(
                         locality: tempLocality == 'All Localities' ? '' : tempLocality,
-                        propertyType: tempType,
-                        budget: tempBudget,
-                        bedrooms: tempBeds,
+                        category: safeCategory,
+                        propertyType: safeType,
+                        budget: safeBudget,
+                        bedrooms: showBhk ? tempBeds : '',
+                        areaRange: showBhk ? '' : tempArea,
                       );
                       prov.searchProperties();
                       Navigator.pop(ctx);
@@ -188,7 +295,7 @@ class _PropertyListScreenState extends State<PropertyListScreen> {
                   ),
                 ],
               ),
-            ),
+              ),
             );
           },
         );
@@ -200,12 +307,14 @@ class _PropertyListScreenState extends State<PropertyListScreen> {
   Widget build(BuildContext context) {
     final prov = Provider.of<PropertyProvider>(context);
     final title = prov.activeTab == 'Rent'
-        ? 'Properties for Rent in Nagpur'
-        : prov.activeTab == 'Plots'
-            ? 'Plots & Land in Nagpur'
-            : prov.activeTab == 'Commercial'
-                ? 'Commercial Spaces in Nagpur'
-                : 'Flats & Homes for Sale in Nagpur';
+        ? 'Properties for Rent'
+        : prov.activeTab == 'Land'
+            ? (prov.selectedCategory.isNotEmpty
+                ? '${prov.selectedCategory} Land in Nagpur'
+                : 'Land (Commercial, Residential & Agriculture)')
+            : prov.selectedCategory == 'COMMERCIAL'
+                ? 'Commercial Properties'
+                : 'Flats & Homes for Buy';
 
     return Scaffold(
       backgroundColor: AppColors.mainBackground,

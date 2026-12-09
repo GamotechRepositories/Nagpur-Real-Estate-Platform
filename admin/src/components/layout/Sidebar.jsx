@@ -21,6 +21,7 @@ import {
   X,
   UserCog,
   MessageSquareText,
+  FileCheck2,
 } from 'lucide-react';
 import { useAuthStore } from '../../store/useAuthStore';
 import apiClient from '../../api/client';
@@ -81,6 +82,13 @@ const Sidebar = ({ mobileOpen, setMobileOpen }) => {
           badge: pendingCount > 0 ? pendingCount : null,
           badgeColor: 'bg-amber-500/20 text-amber-300 border border-amber-500/30',
           permissions: [PERMISSIONS.MODERATION_VIEW, PERMISSIONS.MODERATION_REVIEW],
+        },
+        {
+          name: 'Document Verification',
+          href: '/document-verification',
+          icon: FileCheck2,
+          badge: null,
+          permissions: [PERMISSIONS.MODERATION_VIEW, PERMISSIONS.MODERATION_REVIEW, PERMISSIONS.LISTINGS_VIEW],
         },
         {
           name: 'All Listings',

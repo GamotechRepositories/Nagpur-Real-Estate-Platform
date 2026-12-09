@@ -58,8 +58,10 @@ class ApiConstants {
 
   // Properties endpoints
   static const String properties = '/properties';
+  static const String myProperties = '/properties/my';
   static const String propertyDetails = '/properties/details';
   static const String similarProperties = '/properties';
+  static const String templateFormats = '/templates/formats';
 
   // Saved / Wishlist endpoints
   static const String savedProperties = '/me/saved/properties';

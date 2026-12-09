@@ -2,8 +2,8 @@ const express = require('express');
 const router = express.Router();
 const contentController = require('../controllers/contentController');
 const { authenticate } = require('../middleware/authMiddleware');
-const { authorize } = require('../middleware/rbacMiddleware');
-const { ROLES } = require('../constants');
+const { requirePermission } = require('../middleware/rbacMiddleware');
+const { PERMISSIONS } = require('../constants');
 
 // Public CMS
 router.get('/', contentController.getContentPages);
@@ -13,21 +13,21 @@ router.get('/:slug', contentController.getContentBySlug);
 router.get(
   '/admin/all',
   authenticate,
-  authorize(ROLES.SUPER_ADMIN, ROLES.CONTENT_EDITOR),
+  requirePermission(PERMISSIONS.CONTENT_VIEW, PERMISSIONS.CONTENT_MANAGE),
   contentController.getAdminContentPages
 );
 
 router.post(
   '/',
   authenticate,
-  authorize(ROLES.SUPER_ADMIN, ROLES.CONTENT_EDITOR),
+  requirePermission(PERMISSIONS.CONTENT_MANAGE),
   contentController.upsertContent
 );
 
 router.delete(
   '/:id',
   authenticate,
-  authorize(ROLES.SUPER_ADMIN, ROLES.CONTENT_EDITOR),
+  requirePermission(PERMISSIONS.CONTENT_MANAGE),
   contentController.deleteContent
 );
 

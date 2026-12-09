@@ -27,6 +27,7 @@ const CATEGORIES = [
   { id: 'BLOG', label: 'Blog Posts', icon: BookOpen },
   { id: 'LOCALITY_GUIDE', label: 'Area Guides', icon: MapPin },
   { id: 'FAQ', label: 'FAQs', icon: HelpCircle },
+  { id: 'STATIC_PAGE', label: 'Legal & Policy Drafts', icon: FileText },
 ];
 
 const LANGUAGES = [
@@ -335,7 +336,7 @@ export const ContentManagementPage = () => {
                   <option value="BLOG">Blog Article</option>
                   <option value="LOCALITY_GUIDE">Locality Area Guide</option>
                   <option value="FAQ">Frequently Asked Question</option>
-                  <option value="STATIC_PAGE">Static Page</option>
+                  <option value="STATIC_PAGE">Legal / Policy Draft (Static Page)</option>
                 </select>
               </div>
 

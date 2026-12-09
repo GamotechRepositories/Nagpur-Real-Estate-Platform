@@ -44,14 +44,57 @@ class AgentContact {
   }
 }
 
+class PropertyDocumentItem {
+  final String url;
+  final String fileName;
+  final String refNumber;
+  final String status; // 'PENDING' | 'VERIFIED' | 'REJECTED' | 'MISSING'
+  final String notes;
+
+  PropertyDocumentItem({
+    this.url = '',
+    this.fileName = '',
+    this.refNumber = '',
+    this.status = 'MISSING',
+    this.notes = '',
+  });
+
+  factory PropertyDocumentItem.fromJson(Map<String, dynamic>? json) {
+    if (json == null) return PropertyDocumentItem();
+    final url = json['url']?.toString() ?? '';
+    final rawStatus = json['status']?.toString().toUpperCase();
+    final status = (rawStatus != null && rawStatus.isNotEmpty)
+        ? rawStatus
+        : (url.isNotEmpty ? 'PENDING' : 'MISSING');
+    return PropertyDocumentItem(
+      url: url,
+      fileName: json['fileName']?.toString() ?? '',
+      refNumber: (json['docNumber'] ?? json['consumerNumber'] ?? json['cardNumber'] ?? '').toString(),
+      status: status,
+      notes: json['notes']?.toString() ?? '',
+    );
+  }
+}
+
 class PropertyModel {
   final String id;
   final String slug;
   final String title;
   final String description;
+  final String transactionType; // 'BUY' | 'RENT' | 'LAND'
   final String category;
+  final String landCategory; // 'COMMERCIAL' | 'RESIDENTIAL' | 'AGRICULTURE' | ''
   final String subtype;
   final String purpose;
+  final String propertySource; // 'COMPANY_OWNED' | 'EXTERNAL_SOURCE'
+  final String externalSourceName;
+  final String surveyNumber;
+  final int verificationPeriodDays;
+  final String verificationStage;
+  final DateTime? verificationSubmittedAt;
+  final DateTime? verificationDeadline;
+  final Map<String, PropertyDocumentItem> documents;
+  final Map<String, String> documentVerificationSummary;
   final String condition;
   final String ownershipType;
   final num price;
@@ -119,9 +162,20 @@ class PropertyModel {
     required this.slug,
     required this.title,
     required this.description,
+    this.transactionType = 'BUY',
     required this.category,
+    this.landCategory = '',
     required this.subtype,
     required this.purpose,
+    this.propertySource = 'EXTERNAL_SOURCE',
+    this.externalSourceName = '',
+    this.surveyNumber = '',
+    this.verificationPeriodDays = 7,
+    this.verificationStage = 'DOCUMENTS_SUBMITTED',
+    this.verificationSubmittedAt,
+    this.verificationDeadline,
+    this.documents = const {},
+    this.documentVerificationSummary = const {},
     this.condition = 'Ready to Move',
     this.ownershipType = 'Freehold',
     required this.price,
@@ -185,6 +239,22 @@ class PropertyModel {
     this.isSaved = false,
   });
 
+  bool get isLand =>
+      transactionType.toUpperCase() == 'LAND' ||
+      category.toUpperCase() == 'LAND' ||
+      category.toUpperCase() == 'PLOT' ||
+      category.toUpperCase() == 'AGRICULTURAL' ||
+      subtype.toUpperCase().contains('PLOT') ||
+      subtype.toUpperCase().contains('LAND');
+
+  int get verificationDaysRemaining {
+    final submitted = verificationSubmittedAt ?? DateTime.now();
+    final deadline = verificationDeadline ?? submitted.add(Duration(days: verificationPeriodDays));
+    final diff = deadline.difference(DateTime.now()).inHours;
+    if (diff <= 0) return 0;
+    return (diff / 24).ceil();
+  }
+
   bool get isOwnerPublicUser {
     if (owner == null) return true;
     final r = owner!.role?.toUpperCase();
@@ -247,14 +317,47 @@ class PropertyModel {
     final calcPricePerSqFt = num.tryParse(json['pricePerSqFt']?.toString() ?? '0') ??
         (priceVal > 0 && areaVal > 0 ? (priceVal / areaVal).round() : 0);
 
+    final rawDocs = json['documents'] as Map<String, dynamic>?;
+    final parsedDocs = <String, PropertyDocumentItem>{};
+    if (rawDocs != null) {
+      for (final key in ['propertyTaxReceipt', 'electricityBill', 'surveyPropertyCard']) {
+        parsedDocs[key] = PropertyDocumentItem.fromJson(rawDocs[key] as Map<String, dynamic>?);
+      }
+    }
+
+    final rawDocSummary = json['documentVerificationSummary'] as Map<String, dynamic>?;
+    final parsedSummary = <String, String>{};
+    if (rawDocSummary != null) {
+      rawDocSummary.forEach((k, v) {
+        parsedSummary[k] = v?.toString() ?? 'MISSING';
+      });
+    }
+
+    final extSource = json['externalSourceDetails'] as Map<String, dynamic>?;
+
     return PropertyModel(
       id: json['_id']?.toString() ?? json['id']?.toString() ?? '',
       slug: json['slug']?.toString() ?? '',
       title: json['title']?.toString() ?? 'Nagpur Property',
       description: json['description']?.toString() ?? '',
+      transactionType: json['transactionType']?.toString() ?? (json['category']?.toString() == 'LAND' ? 'LAND' : (json['purpose']?.toString() ?? 'BUY')),
       category: json['category']?.toString() ?? 'RESIDENTIAL',
+      landCategory: json['landCategory']?.toString() ?? '',
       subtype: json['subtype']?.toString() ?? 'FLAT',
       purpose: json['purpose']?.toString() ?? 'BUY',
+      propertySource: json['propertySource']?.toString() ?? 'EXTERNAL_SOURCE',
+      externalSourceName: extSource?['sourceName']?.toString() ?? '',
+      surveyNumber: json['surveyNumber']?.toString() ?? '',
+      verificationPeriodDays: int.tryParse(json['verificationPeriodDays']?.toString() ?? '7') ?? 7,
+      verificationStage: json['verificationStage']?.toString() ?? 'DOCUMENTS_SUBMITTED',
+      verificationSubmittedAt: json['verificationSubmittedAt'] != null
+          ? DateTime.tryParse(json['verificationSubmittedAt'].toString())
+          : (json['createdAt'] != null ? DateTime.tryParse(json['createdAt'].toString()) : null),
+      verificationDeadline: json['verificationDeadline'] != null
+          ? DateTime.tryParse(json['verificationDeadline'].toString())
+          : null,
+      documents: parsedDocs,
+      documentVerificationSummary: parsedSummary,
       condition: json['condition']?.toString() ?? 'Ready to Move',
       ownershipType: json['ownershipType']?.toString() ?? 'Freehold',
       price: priceVal,

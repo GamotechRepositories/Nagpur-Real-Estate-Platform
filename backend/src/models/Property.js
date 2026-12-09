@@ -3,10 +3,30 @@ const {
   PROPERTY_STATUS,
   PROPERTY_PURPOSE,
   PROPERTY_CATEGORIES,
+  LAND_CLASSIFICATIONS,
   PROPERTY_SUBTYPES,
+  PROPERTY_SOURCES,
+  MANDATORY_VERIFICATION_PERIOD_DAYS,
   FURNISHING_STATUS,
   POSSESSION_STATUS,
 } = require('../constants');
+
+const documentItemSchema = new mongoose.Schema(
+  {
+    url: { type: String, trim: true, default: '' },
+    fileName: { type: String, trim: true, default: '' },
+    status: {
+      type: String,
+      enum: ['PENDING', 'VERIFIED', 'REJECTED', 'MISSING'],
+      default: 'PENDING',
+    },
+    uploadedAt: { type: Date },
+    verifiedAt: { type: Date },
+    verifiedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    notes: { type: String, trim: true, default: '' },
+  },
+  { _id: false }
+);
 
 const propertySchema = new mongoose.Schema(
   {
@@ -31,10 +51,22 @@ const propertySchema = new mongoose.Schema(
       required: true,
       index: true,
     },
+    transactionType: {
+      type: String,
+      enum: ['BUY', 'RENT', 'LAND'],
+      default: 'BUY',
+      index: true,
+    },
     category: {
       type: String,
       enum: Object.values(PROPERTY_CATEGORIES),
       default: PROPERTY_CATEGORIES.RESIDENTIAL,
+      index: true,
+    },
+    landCategory: {
+      type: String,
+      enum: [...Object.values(LAND_CLASSIFICATIONS), ''],
+      default: '',
       index: true,
     },
     subtype: {
@@ -42,6 +74,19 @@ const propertySchema = new mongoose.Schema(
       enum: Object.values(PROPERTY_SUBTYPES),
       required: true,
       index: true,
+    },
+    propertySource: {
+      type: String,
+      enum: Object.values(PROPERTY_SOURCES),
+      default: PROPERTY_SOURCES.EXTERNAL_SOURCE,
+      index: true,
+    },
+    externalSourceDetails: {
+      sourceName: { type: String, trim: true, default: '' },
+      sellerEntity: { type: String, trim: true, default: '' },
+      referenceNumber: { type: String, trim: true, default: '' },
+      purchaseDate: { type: String, trim: true, default: '' },
+      notes: { type: String, trim: true, default: '' },
     },
     description: {
       type: String,
@@ -410,6 +455,51 @@ const propertySchema = new mongoose.Schema(
       type: String,
       default: '',
     },
+    surveyNumber: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    verificationPeriodDays: {
+      type: Number,
+      default: MANDATORY_VERIFICATION_PERIOD_DAYS,
+    },
+    verificationStage: {
+      type: String,
+      enum: ['NOT_SUBMITTED', 'DOCUMENTS_SUBMITTED', 'UNDER_REVIEW', 'VERIFIED', 'REJECTED'],
+      default: 'DOCUMENTS_SUBMITTED',
+      index: true,
+    },
+    verificationSubmittedAt: {
+      type: Date,
+    },
+    verificationDeadline: {
+      type: Date,
+      index: true,
+    },
+    documents: {
+      propertyTaxReceipt: {
+        type: {
+          ...documentItemSchema.obj,
+          docNumber: { type: String, trim: true, default: '' },
+        },
+        default: () => ({}),
+      },
+      electricityBill: {
+        type: {
+          ...documentItemSchema.obj,
+          consumerNumber: { type: String, trim: true, default: '' },
+        },
+        default: () => ({}),
+      },
+      surveyPropertyCard: {
+        type: {
+          ...documentItemSchema.obj,
+          cardNumber: { type: String, trim: true, default: '' },
+        },
+        default: () => ({}),
+      },
+    },
     clientSellerDetails: {
       name: { type: String, trim: true, default: '' },
       phone: { type: String, trim: true, default: '' },
@@ -439,6 +529,8 @@ propertySchema.index({ status: 1, purpose: 1, price: 1 });
 propertySchema.index({ status: 1, localityName: 1, purpose: 1 });
 propertySchema.index({ status: 1, subtype: 1, bedrooms: 1 });
 propertySchema.index({ status: 1, isFeatured: -1, createdAt: -1 });
+propertySchema.index({ status: 1, transactionType: 1, landCategory: 1 });
+propertySchema.index({ propertySource: 1, verificationStage: 1 });
 
 module.exports = mongoose.model('Property', propertySchema);
 

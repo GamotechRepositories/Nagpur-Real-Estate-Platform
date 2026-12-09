@@ -27,6 +27,12 @@ import apiClient from '../../api/client';
 import Badge from '../../components/common/Badge';
 import Modal from '../../components/common/Modal';
 import { toast } from '../../store/useToastStore';
+import {
+  MANDATORY_DOCUMENT_DEFS,
+  computeVerificationTiming,
+  getFullFileUrl,
+  downloadPropertyDataTemplate,
+} from '../../config/propertyFormats';
 
 const REJECTION_PRESETS = [
   'Missing or invalid MahaRERA registration number',
@@ -379,6 +385,15 @@ export const PropertyViewPage = () => {
             </div>
           )}
 
+          <button
+            type="button"
+            onClick={() => downloadPropertyDataTemplate([property])}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold transition shadow-2xs"
+          >
+            <FileSpreadsheet size={13} />
+            <span>Export Format (CSV)</span>
+          </button>
+
           <Link
             to={`/listings/edit/${property._id}`}
             state={location.state}
@@ -546,8 +561,23 @@ export const PropertyViewPage = () => {
                 <tr className="divide-x divide-slate-200 bg-slate-50/70">
                   <td className="p-2 font-semibold text-slate-500 w-1/3 text-[11px] uppercase">Property Type</td>
                   <td className="p-2 font-bold text-slate-900">
-                    {property.category} • {property.subtype || 'Flat'}
-                    {property.bedrooms ? ` (${property.bedrooms} BHK)` : ''}
+                    {property.transactionType === 'LAND' || property.category === 'LAND'
+                      ? `LAND • ${property.landCategory || 'RESIDENTIAL'} Classification`
+                      : `${property.category} • ${property.subtype || 'Flat'}`}
+                    {property.category !== 'LAND' && property.transactionType !== 'LAND' && property.bedrooms
+                      ? ` (${property.bedrooms} BHK)`
+                      : ''}
+                  </td>
+                </tr>
+                <tr className="divide-x divide-slate-200">
+                  <td className="p-2 font-semibold text-slate-500 text-[11px] uppercase">Ownership Source & 7-Day SLA</td>
+                  <td className="p-2 font-bold text-slate-900">
+                    {property.propertySource === 'COMPANY_OWNED' ? 'Company-Owned Property' : 'External Source Property'}
+                    {property.status === 'PENDING_REVIEW' && (
+                      <span className="ml-2 text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200">
+                        {computeVerificationTiming(property).daysRemaining}d left in {property.verificationPeriodDays || 7}-day review
+                      </span>
+                    )}
                   </td>
                 </tr>
                 <tr className="divide-x divide-slate-200">
@@ -718,6 +748,54 @@ export const PropertyViewPage = () => {
         </div>
 
         {/* Section 4: Description & Target Audience */}
+        <div className="space-y-2">
+          <div className="flex items-center justify-between border-b border-slate-300 pb-1">
+            <span className="text-[11px] font-black tracking-wider text-slate-800 uppercase font-mono">
+              3. MANDATORY VERIFICATION DOCUMENTS ({property.propertySource === 'COMPANY_OWNED' ? 'COMPANY-OWNED' : 'EXTERNAL SOURCE'})
+            </span>
+            <Link
+              to="/document-verification"
+              className="text-[11px] font-semibold text-teal-700 hover:underline"
+            >
+              Manage in Document Verification &rarr;
+            </Link>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-1">
+            {MANDATORY_DOCUMENT_DEFS.map((docDef) => {
+              const doc = property.documents?.[docDef.key] || {};
+              const url = getFullFileUrl(doc.url);
+              const status = !doc.url ? 'MISSING' : doc.status || 'PENDING';
+              return (
+                <div key={docDef.key} className="p-3 rounded-lg border border-slate-200 bg-slate-50/80 space-y-1">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-slate-900">{docDef.label}</span>
+                    <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded border ${
+                      status === 'VERIFIED'
+                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                        : status === 'REJECTED'
+                        ? 'bg-rose-50 text-rose-700 border-rose-200'
+                        : status === 'PENDING'
+                        ? 'bg-amber-50 text-amber-700 border-amber-200'
+                        : 'bg-slate-100 text-slate-500 border-slate-200'
+                    }`}>
+                      {status}
+                    </span>
+                  </div>
+                  <p className="text-[11px] font-mono text-slate-600">{doc[docDef.numberField] || 'No ref no.'}</p>
+                  {url ? (
+                    <a href={url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-[11px] text-teal-700 font-semibold hover:underline">
+                      <ExternalLink className="w-3 h-3" />
+                      <span>{doc.fileName || 'Open Document'}</span>
+                    </a>
+                  ) : (
+                    <span className="text-[11px] text-rose-600 font-medium">Document not uploaded</span>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
         {property.description && (
           <div className="space-y-1.5">
             <div className="flex items-center gap-2 border-b border-slate-300 pb-1">

@@ -31,6 +31,10 @@ import EmptyState from '../../components/common/EmptyState';
 import Modal from '../../components/common/Modal';
 import ConfirmModal from '../../components/common/ConfirmModal';
 import { formatIndianPrice, formatDate } from '../../utils/formatters';
+import {
+  downloadPropertyDataTemplate,
+  computeVerificationTiming,
+} from '../../config/propertyFormats';
 
 export const ListingsManagementPage = () => {
   const queryClient = useQueryClient();
@@ -40,6 +44,8 @@ export const ListingsManagementPage = () => {
   const [search, setSearch] = useState(location.state?.search || '');
   const [statusFilter, setStatusFilter] = useState(location.state?.statusFilter || '');
   const [purposeFilter, setPurposeFilter] = useState(location.state?.purposeFilter || '');
+  const [landCategoryFilter, setLandCategoryFilter] = useState('');
+  const [sourceFilter, setSourceFilter] = useState('');
   const [page, setPage] = useState(location.state?.page || 1);
   const [inspectProperty, setInspectProperty] = useState(null);
   const [isEditingReps, setIsEditingReps] = useState(false);
@@ -191,12 +197,14 @@ export const ListingsManagementPage = () => {
   }, [searchInput]);
 
   const { data: response, isLoading, isFetching } = useQuery({
-    queryKey: ['admin-listings', search, statusFilter, purposeFilter, page],
+    queryKey: ['admin-listings', search, statusFilter, purposeFilter, landCategoryFilter, sourceFilter, page],
     queryFn: async () => {
       const params = new URLSearchParams();
       if (search.trim()) params.append('search', search.trim());
       if (statusFilter) params.append('status', statusFilter);
       if (purposeFilter) params.append('purpose', purposeFilter);
+      if (purposeFilter === 'LAND' && landCategoryFilter) params.append('landCategory', landCategoryFilter);
+      if (sourceFilter) params.append('propertySource', sourceFilter);
       params.append('page', page.toString());
       params.append('limit', '15');
 
@@ -270,13 +278,22 @@ export const ListingsManagementPage = () => {
         icon={Building2}
         breadcrumbs={[{ label: 'Listings' }]}
         actions={
-          <Link
-            to="/listings/new"
-            className="inline-flex items-center space-x-1.5 py-1.5 px-3.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold shadow-xs transition-colors"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Add Property</span>
-          </Link>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => downloadPropertyDataTemplate(listings)}
+              className="inline-flex items-center space-x-1.5 py-1.5 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold transition-colors"
+            >
+              <span>Property Data Format (CSV)</span>
+            </button>
+            <Link
+              to="/listings/new"
+              className="inline-flex items-center space-x-1.5 py-1.5 px-3.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold shadow-xs transition-colors"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Add Property</span>
+            </Link>
+          </div>
         }
       />
 
@@ -313,18 +330,50 @@ export const ListingsManagementPage = () => {
             <option value="DRAFT">Draft</option>
           </select>
 
-          {/* Purpose Filter */}
+          {/* Transaction Type / Purpose Filter */}
           <select
             value={purposeFilter}
             onChange={(e) => {
               setPurposeFilter(e.target.value);
+              if (e.target.value !== 'LAND') setLandCategoryFilter('');
               setPage(1);
             }}
             className="py-1.5 px-2.5 rounded-lg border border-slate-200 text-xs font-medium text-slate-700 bg-slate-50 focus:bg-white outline-none"
           >
-            <option value="">Buy & Rent</option>
+            <option value="">Buy, Rent & Land</option>
             <option value="BUY">Buy</option>
             <option value="RENT">Rent</option>
+            <option value="LAND">Land</option>
+          </select>
+
+          {purposeFilter === 'LAND' && (
+            <select
+              value={landCategoryFilter}
+              onChange={(e) => {
+                setLandCategoryFilter(e.target.value);
+                setPage(1);
+              }}
+              className="py-1.5 px-2.5 rounded-lg border border-teal-200 text-xs font-semibold text-teal-800 bg-teal-50 outline-none"
+            >
+              <option value="">All Land Classes</option>
+              <option value="COMMERCIAL">Commercial Land</option>
+              <option value="RESIDENTIAL">Residential Land</option>
+              <option value="AGRICULTURE">Agriculture Land</option>
+            </select>
+          )}
+
+          {/* Property Ownership Source Filter */}
+          <select
+            value={sourceFilter}
+            onChange={(e) => {
+              setSourceFilter(e.target.value);
+              setPage(1);
+            }}
+            className="py-1.5 px-2.5 rounded-lg border border-slate-200 text-xs font-medium text-slate-700 bg-slate-50 focus:bg-white outline-none"
+          >
+            <option value="">All Sources</option>
+            <option value="COMPANY_OWNED">Company-Owned</option>
+            <option value="EXTERNAL_SOURCE">External Source</option>
           </select>
         </div>
       </div>
@@ -410,11 +459,29 @@ export const ListingsManagementPage = () => {
                           >
                             {prop.title}
                           </Link>
-                          <div className="flex items-center space-x-1 text-[11px] text-slate-500">
-                            <span>{prop.purpose}</span>
+                          <div className="flex flex-wrap items-center gap-1 text-[11px] text-slate-500">
+                            <span>{prop.transactionType === 'LAND' || prop.category === 'LAND' ? 'LAND' : prop.purpose}</span>
                             <span>&bull;</span>
-                            <span>{prop.subtype}</span>
-                            {prop.bedrooms > 0 && <span>&bull; {prop.bedrooms} BHK</span>}
+                            <span>{prop.landCategory ? `${prop.landCategory} LAND` : prop.subtype}</span>
+                            {prop.category !== 'LAND' && prop.transactionType !== 'LAND' && prop.bedrooms > 0 ? (
+                              <span>&bull; {prop.bedrooms} BHK</span>
+                            ) : (
+                              prop.areaSqFt > 0 && <span>&bull; {prop.areaSqFt} Sq.Ft</span>
+                            )}
+                            <span
+                              className={`text-[9px] font-bold px-1 rounded border ${
+                                prop.propertySource === 'COMPANY_OWNED'
+                                  ? 'bg-teal-50 text-teal-800 border-teal-200'
+                                  : 'bg-indigo-50 text-indigo-800 border-indigo-200'
+                              }`}
+                            >
+                              {prop.propertySource === 'COMPANY_OWNED' ? 'Company' : 'External'}
+                            </span>
+                            {prop.status === 'PENDING_REVIEW' && (
+                              <span className="text-[9px] font-bold px-1 rounded bg-amber-50 text-amber-800 border border-amber-200">
+                                {computeVerificationTiming(prop).daysRemaining}d SLA
+                              </span>
+                            )}
                             {prop.project && (
                               <span className="text-teal-700 font-semibold bg-teal-50 px-1 rounded border border-teal-200">
                                 {prop.project.name || 'Project'}

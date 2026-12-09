@@ -466,20 +466,31 @@ class _PropertyDetailsScreenState extends State<PropertyDetailsScreen> {
                     crossAxisSpacing: 10,
                     mainAxisSpacing: 10,
                     children: [
-                      _buildSpecTile(Icons.home_work_outlined, 'Category', '${prop.category} • ${prop.subtype}'),
+                      _buildSpecTile(
+                        Icons.home_work_outlined,
+                        prop.isLand ? 'Land Category' : 'Category',
+                        prop.isLand
+                            ? 'LAND • ${prop.landCategory.isNotEmpty ? prop.landCategory : 'RESIDENTIAL'}'
+                            : '${prop.category} • ${prop.subtype}',
+                      ),
+                      _buildSpecTile(
+                        Icons.verified_outlined,
+                        'Source',
+                        prop.propertySource == 'COMPANY_OWNED' ? 'Company-Owned' : 'External Source',
+                      ),
                       _buildSpecTile(Icons.domain_verification, 'Condition', prop.condition),
                       _buildSpecTile(Icons.verified_user_outlined, 'Ownership', prop.ownershipType),
-                      _buildSpecTile(Icons.square_foot_outlined, 'Super Area', '${prop.areaSqFt} ${prop.areaUnit}'),
+                      _buildSpecTile(Icons.square_foot_outlined, prop.isLand ? 'Land Area' : 'Super Area', '${prop.areaSqFt} ${prop.areaUnit}'),
                       if (prop.carpetAreaSqFt > 0)
                         _buildSpecTile(Icons.crop_free_outlined, 'Carpet Area', '${prop.carpetAreaSqFt} Sq.Ft')
                       else if (prop.builtUpAreaSqFt > 0)
                         _buildSpecTile(Icons.crop_free_outlined, 'Built-up Area', '${prop.builtUpAreaSqFt} Sq.Ft')
                       else
                         _buildSpecTile(Icons.crop_free_outlined, 'Area Unit', prop.areaUnit),
-                      if (isPlot && prop.plotAreaSqFt > 0) ...[
-                        _buildSpecTile(Icons.terrain_outlined, 'Plot Area', '${prop.plotAreaSqFt} Sq.Ft'),
+                      if (prop.isLand || isPlot) ...[
+                        _buildSpecTile(Icons.terrain_outlined, 'Plot Area', '${prop.plotAreaSqFt > 0 ? prop.plotAreaSqFt : prop.areaSqFt} Sq.Ft'),
                         _buildSpecTile(Icons.add_road_outlined, 'Road Width', '${prop.roadWidthFt} Ft Road'),
-                      ] else if (!isPlot) ...[
+                      ] else ...[
                         _buildSpecTile(Icons.bed_outlined, 'Bedrooms', '${prop.bedrooms} BHK'),
                         _buildSpecTile(Icons.bathtub_outlined, 'Bathrooms', '${prop.bathrooms} Baths'),
                         _buildSpecTile(Icons.chair_outlined, 'Furnishing', prop.furnishing.replaceAll('_', ' ')),
@@ -512,6 +523,17 @@ class _PropertyDetailsScreenState extends State<PropertyDetailsScreen> {
                     child: Column(
                       children: [
                         _buildLegalRow('Sanction Authority', prop.approvedBy),
+                        const Divider(height: 16, color: AppColors.borderGrey),
+                        if (prop.surveyNumber.isNotEmpty) ...[
+                          _buildLegalRow('Survey / Khasra No.', prop.surveyNumber),
+                          const Divider(height: 16, color: AppColors.borderGrey),
+                        ],
+                        _buildLegalRow(
+                          'Mandatory Docs (${prop.verificationPeriodDays}-Day SLA)',
+                          'Tax: ${prop.documentVerificationSummary['propertyTaxReceipt'] ?? (prop.isVerified ? 'VERIFIED' : 'PENDING')} • '
+                          'Electricity: ${prop.documentVerificationSummary['electricityBill'] ?? (prop.isVerified ? 'VERIFIED' : 'PENDING')} • '
+                          'Survey Card: ${prop.documentVerificationSummary['surveyPropertyCard'] ?? (prop.isVerified ? 'VERIFIED' : 'PENDING')}',
+                        ),
                         const Divider(height: 16, color: AppColors.borderGrey),
                         _buildLegalRow('MahaRERA Reg No', prop.reraNumber != null && prop.reraNumber!.isNotEmpty ? prop.reraNumber! : 'Not Applicable / Resale'),
                         const Divider(height: 16, color: AppColors.borderGrey),

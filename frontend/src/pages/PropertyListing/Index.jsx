@@ -18,6 +18,12 @@ import {
 import apiClient from '../../api/client';
 import PropertyCard from '../../components/common/PropertyCard';
 import AuthModal from '../../components/common/AuthModal';
+import {
+  DYNAMIC_FILTERS,
+  LAND_CLASSIFICATIONS,
+  LAND_SQFT_RANGES,
+  BEDROOM_OPTIONS,
+} from '../../config/zameenFormats';
 
 const PropertyListingPage = () => {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -26,15 +32,44 @@ const PropertyListingPage = () => {
   const [authModalOpen, setAuthModalOpen] = useState(false);
 
   // Filters State derived from URL
+  const transactionType = searchParams.get('transactionType') || '';
   const purpose = searchParams.get('purpose') || 'BUY';
   const category = searchParams.get('category') || '';
+  const landCategory = searchParams.get('landCategory') || '';
   const subtype = searchParams.get('subtype') || '';
   const locality = searchParams.get('locality') || '';
   const minPrice = searchParams.get('minPrice') || '';
   const maxPrice = searchParams.get('maxPrice') || '';
+  const minArea = searchParams.get('minArea') || '';
+  const maxArea = searchParams.get('maxArea') || '';
   const bedrooms = searchParams.get('bedrooms') || '';
   const sort = searchParams.get('sort') || 'latest';
   const page = parseInt(searchParams.get('page') || '1', 10);
+
+  const isLandMode =
+    transactionType.toUpperCase() === 'LAND' ||
+    category.toUpperCase() === 'LAND' ||
+    category.toUpperCase() === 'PLOT';
+  const activeTab = isLandMode ? 'Land' : (purpose === 'RENT' ? 'Rent' : 'Buy');
+  const dynamicSubtypes =
+    DYNAMIC_FILTERS[activeTab]?.subtypesByCategory?.[isLandMode ? landCategory : category] ||
+    DYNAMIC_FILTERS[activeTab]?.subtypesByCategory?.[''] ||
+    [];
+
+  const setTransactionMode = (mode) => {
+    const next = new URLSearchParams();
+    if (locality) next.set('locality', locality);
+    if (mode === 'Land') {
+      next.set('transactionType', 'LAND');
+      next.set('category', 'LAND');
+    } else if (mode === 'Rent') {
+      next.set('purpose', 'RENT');
+    } else {
+      next.set('purpose', 'BUY');
+    }
+    next.set('page', '1');
+    setSearchParams(next);
+  };
 
   const updateParam = (key, value) => {
     const next = new URLSearchParams(searchParams);
@@ -64,7 +99,13 @@ const PropertyListingPage = () => {
   const meta = response?.meta || { totalCount: properties.length || 2046, totalPages: 1 };
   const totalCountFormatted = (meta.totalCount || 2046).toLocaleString('en-IN');
 
-  const pageTitle = purpose === 'RENT' ? 'Flats for Rent in Nagpur' : 'Flats for Sale in Nagpur';
+  const pageTitle = isLandMode
+    ? 'Land (Commercial, Residential & Agriculture)'
+    : purpose === 'RENT'
+    ? 'Properties for Rent in Nagpur'
+    : category === 'COMMERCIAL'
+    ? 'Commercial Properties for Sale'
+    : 'Properties for Buy in Nagpur';
 
   return (
     <>
@@ -208,110 +249,172 @@ const PropertyListingPage = () => {
                   </button>
                 </div>
 
-                {/* Purpose Radio */}
+                {/* Dynamic Transaction Purpose Radio: Buy / Rent / Land */}
                 <div>
                   <h4 className="text-xs font-bold text-gray-700 uppercase tracking-wider mb-2.5">
-                    Purpose
+                    Transaction Type
                   </h4>
-                  <div className="space-y-2 text-xs text-gray-700">
-                    <label className="flex items-center space-x-2.5 cursor-pointer">
-                      <input
-                        type="radio"
-                        name="purpose"
-                        checked={purpose === 'BUY'}
-                        onChange={() => updateParam('purpose', 'BUY')}
-                        className="text-[#B89A65] focus:ring-[#B89A65] h-3.5 w-3.5 border-gray-300"
-                      />
-                      <span>Buy (2,046)</span>
-                    </label>
-                    <label className="flex items-center space-x-2.5 cursor-pointer">
-                      <input
-                        type="radio"
-                        name="purpose"
-                        checked={purpose === 'RENT'}
-                        onChange={() => updateParam('purpose', 'RENT')}
-                        className="text-[#B89A65] focus:ring-[#B89A65] h-3.5 w-3.5 border-gray-300"
-                      />
-                      <span>Rent (1,120)</span>
-                    </label>
+                  <div className="grid grid-cols-3 gap-1.5 text-xs">
+                    {['Buy', 'Rent', 'Land'].map((tab) => (
+                      <button
+                        key={tab}
+                        type="button"
+                        onClick={() => setTransactionMode(tab)}
+                        className={`py-1.5 px-2 rounded-lg font-semibold border transition ${
+                          activeTab === tab
+                            ? 'bg-[#172C3B] text-white border-[#172C3B]'
+                            : 'bg-gray-50 text-gray-700 border-gray-200 hover:bg-gray-100'
+                        }`}
+                      >
+                        {tab}
+                      </button>
+                    ))}
                   </div>
                 </div>
 
-                {/* Property Type Checkboxes */}
+                {/* Dynamic Category: 3 Land Classifications when Land OR Residential/Commercial */}
+                <div>
+                  <h4 className="text-xs font-bold text-gray-700 uppercase tracking-wider mb-2.5">
+                    {isLandMode ? 'Land Classification (3 Categories)' : 'Category'}
+                  </h4>
+                  <div className="space-y-2 text-xs text-gray-700">
+                    {(isLandMode
+                      ? LAND_CLASSIFICATIONS
+                      : [
+                          { label: 'Residential', value: 'RESIDENTIAL' },
+                          { label: 'Commercial', value: 'COMMERCIAL' },
+                        ]
+                    ).map((catItem) => {
+                      const activeVal = isLandMode ? landCategory : category;
+                      return (
+                        <label key={catItem.value} className="flex items-center space-x-2.5 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={activeVal === catItem.value}
+                            onChange={(e) =>
+                              updateParam(
+                                isLandMode ? 'landCategory' : 'category',
+                                e.target.checked ? catItem.value : ''
+                              )
+                            }
+                            className="rounded text-[#B89A65] focus:ring-[#B89A65] h-3.5 w-3.5 border-gray-300"
+                          />
+                          <span>{catItem.label}</span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Dynamic Property Type Checkboxes */}
                 <div>
                   <h4 className="text-xs font-bold text-gray-700 uppercase tracking-wider mb-2.5">
                     Property Type
                   </h4>
                   <div className="space-y-2 text-xs text-gray-700">
-                    {[
-                      { label: 'Flat / Apartment (1,946)', value: 'FLAT' },
-                      { label: 'Independent House (312)', value: 'INDEPENDENT_HOUSE' },
-                      { label: 'Villa (64)', value: 'VILLA' },
-                      { label: 'Plot / Land (266)', value: 'PLOT' },
-                      { label: 'Commercial (218)', value: 'COMMERCIAL_OFFICE' },
-                    ].map((item) => (
-                      <label key={item.value} className="flex items-center space-x-2.5 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={subtype === item.value}
-                          onChange={(e) => updateParam('subtype', e.target.checked ? item.value : '')}
-                          className="rounded text-[#B89A65] focus:ring-[#B89A65] h-3.5 w-3.5 border-gray-300"
-                        />
-                        <span>{item.label}</span>
-                      </label>
-                    ))}
+                    {dynamicSubtypes
+                      .filter((item) => item.value)
+                      .map((item) => (
+                        <label key={item.value} className="flex items-center space-x-2.5 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={subtype === item.value}
+                            onChange={(e) => updateParam('subtype', e.target.checked ? item.value : '')}
+                            className="rounded text-[#B89A65] focus:ring-[#B89A65] h-3.5 w-3.5 border-gray-300"
+                          />
+                          <span>{item.label}</span>
+                        </label>
+                      ))}
                   </div>
                 </div>
 
                 {/* Budget Slider */}
                 <div>
                   <h4 className="text-xs font-bold text-gray-700 uppercase tracking-wider mb-2.5">
-                    Budget (₹)
+                    {activeTab === 'Rent' ? 'Max Monthly Rent (₹)' : 'Budget (₹)'}
                   </h4>
                   <input
                     type="range"
-                    min="1000000"
-                    max="50000000"
-                    step="500000"
-                    value={maxPrice || 50000000}
+                    min={activeTab === 'Rent' ? '5000' : '1000000'}
+                    max={activeTab === 'Rent' ? '100000' : '50000000'}
+                    step={activeTab === 'Rent' ? '5000' : '500000'}
+                    value={maxPrice || (activeTab === 'Rent' ? 100000 : 50000000)}
                     onChange={(e) => updateParam('maxPrice', e.target.value)}
                     className="w-full accent-[#B89A65] cursor-pointer"
                   />
                   <div className="flex items-center justify-between gap-2 mt-2 text-[11px]">
                     <span className="px-2.5 py-1 bg-gray-50 border border-gray-200 rounded text-gray-700 font-medium">
-                      ₹ 20 Lakh
+                      {activeTab === 'Rent' ? '₹ 5k/mo' : '₹ 10 Lakh'}
                     </span>
                     <span className="text-gray-400">to</span>
                     <span className="px-2.5 py-1 bg-gray-50 border border-gray-200 rounded text-gray-700 font-medium">
-                      {maxPrice ? `₹ ${(maxPrice / 10000000).toFixed(1)} Cr` : '₹ 5 Cr'}
+                      {maxPrice
+                        ? activeTab === 'Rent'
+                          ? `₹ ${Number(maxPrice).toLocaleString('en-IN')}/mo`
+                          : `₹ ${(maxPrice / 10000000).toFixed(1)} Cr`
+                        : activeTab === 'Rent'
+                        ? '₹ 1 Lac/mo'
+                        : '₹ 5 Cr'}
                     </span>
                   </div>
                 </div>
 
-                {/* Bedrooms Checkboxes */}
-                <div>
-                  <h4 className="text-xs font-bold text-gray-700 uppercase tracking-wider mb-2.5">
-                    Bedrooms
-                  </h4>
-                  <div className="space-y-2 text-xs text-gray-700">
-                    {[
-                      { label: '1 BHK (412)', value: '1' },
-                      { label: '2 BHK (1,260)', value: '2' },
-                      { label: '3 BHK (916)', value: '3' },
-                      { label: '4+ BHK (280)', value: '4' },
-                    ].map((item) => (
-                      <label key={item.value} className="flex items-center space-x-2.5 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={bedrooms === item.value}
-                          onChange={(e) => updateParam('bedrooms', e.target.checked ? item.value : '')}
-                          className="rounded text-[#B89A65] focus:ring-[#B89A65] h-3.5 w-3.5 border-gray-300"
-                        />
-                        <span>{item.label}</span>
-                      </label>
-                    ))}
+                {/* Bedrooms OR Square Feet Area Selector (when Land is active) */}
+                {isLandMode ? (
+                  <div>
+                    <h4 className="text-xs font-bold text-gray-700 uppercase tracking-wider mb-2.5">
+                      Land Area (Square Feet Selector)
+                    </h4>
+                    <div className="space-y-2 text-xs text-gray-700">
+                      {LAND_SQFT_RANGES.filter((a) => a.value).map((item) => {
+                        const [itemMin, itemMax] = item.value.split('-');
+                        const isChecked = minArea === itemMin && (itemMax ? maxArea === itemMax : !maxArea);
+                        return (
+                          <label key={item.value} className="flex items-center space-x-2.5 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={isChecked}
+                              onChange={(e) => {
+                                const next = new URLSearchParams(searchParams);
+                                if (e.target.checked) {
+                                  if (itemMin) next.set('minArea', itemMin);
+                                  if (itemMax && itemMax !== '99999999') next.set('maxArea', itemMax);
+                                  else next.delete('maxArea');
+                                } else {
+                                  next.delete('minArea');
+                                  next.delete('maxArea');
+                                }
+                                next.set('page', '1');
+                                setSearchParams(next);
+                              }}
+                              className="rounded text-[#B89A65] focus:ring-[#B89A65] h-3.5 w-3.5 border-gray-300"
+                            />
+                            <span>{item.label}</span>
+                          </label>
+                        );
+                      })}
+                    </div>
                   </div>
-                </div>
+                ) : (
+                  <div>
+                    <h4 className="text-xs font-bold text-gray-700 uppercase tracking-wider mb-2.5">
+                      Bedrooms
+                    </h4>
+                    <div className="space-y-2 text-xs text-gray-700">
+                      {BEDROOM_OPTIONS.filter((b) => b.value).map((item) => (
+                        <label key={item.value} className="flex items-center space-x-2.5 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={bedrooms === item.value}
+                            onChange={(e) => updateParam('bedrooms', e.target.checked ? item.value : '')}
+                            className="rounded text-[#B89A65] focus:ring-[#B89A65] h-3.5 w-3.5 border-gray-300"
+                          />
+                          <span>{item.label}</span>
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
             </aside>
 
@@ -406,59 +509,91 @@ const PropertyListingPage = () => {
                 </button>
               </div>
 
-              {/* Mobile Purpose */}
+              {/* Mobile Transaction Mode */}
               <div>
                 <h4 className="text-xs font-bold text-gray-700 uppercase tracking-wider mb-2">
-                  Purpose
+                  Transaction Type
                 </h4>
-                <div className="flex space-x-2">
-                  <button
-                    type="button"
-                    onClick={() => updateParam('purpose', 'BUY')}
-                    className={`flex-1 py-1.5 text-xs rounded-lg font-medium border ${
-                      purpose === 'BUY'
-                        ? 'bg-[#F7F4ED] border-[#B89A65] text-[#172C3B] font-bold'
-                        : 'border-gray-200 text-gray-600'
-                    }`}
-                  >
-                    Buy (2,046)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => updateParam('purpose', 'RENT')}
-                    className={`flex-1 py-1.5 text-xs rounded-lg font-medium border ${
-                      purpose === 'RENT'
-                        ? 'bg-[#F7F4ED] border-[#B89A65] text-[#172C3B] font-bold'
-                        : 'border-gray-200 text-gray-600'
-                    }`}
-                  >
-                    Rent (1,120)
-                  </button>
-                </div>
-              </div>
-
-              {/* Mobile Bedrooms */}
-              <div>
-                <h4 className="text-xs font-bold text-gray-700 uppercase tracking-wider mb-2">
-                  Bedrooms
-                </h4>
-                <div className="grid grid-cols-2 gap-2 text-xs">
-                  {['1', '2', '3', '4'].map((b) => (
+                <div className="grid grid-cols-3 gap-2">
+                  {['Buy', 'Rent', 'Land'].map((tab) => (
                     <button
-                      key={b}
+                      key={tab}
                       type="button"
-                      onClick={() => updateParam('bedrooms', bedrooms === b ? '' : b)}
-                      className={`py-1.5 rounded-lg border font-medium ${
-                        bedrooms === b
-                          ? 'bg-[#F7F4ED] border-[#B89A65] text-[#172C3B] font-bold'
+                      onClick={() => setTransactionMode(tab)}
+                      className={`py-1.5 text-xs rounded-lg font-medium border ${
+                        activeTab === tab
+                          ? 'bg-[#172C3B] border-[#172C3B] text-white font-bold'
                           : 'border-gray-200 text-gray-600'
                       }`}
                     >
-                      {b} BHK
+                      {tab}
                     </button>
                   ))}
                 </div>
               </div>
+
+              {/* Mobile Bedrooms OR Land Sq.Ft Area Selector */}
+              {isLandMode ? (
+                <div>
+                  <h4 className="text-xs font-bold text-gray-700 uppercase tracking-wider mb-2">
+                    Land Area (Sq.Ft Selector)
+                  </h4>
+                  <div className="grid grid-cols-1 gap-2 text-xs">
+                    {LAND_SQFT_RANGES.filter((a) => a.value).map((item) => {
+                      const [itemMin, itemMax] = item.value.split('-');
+                      const active = minArea === itemMin && (itemMax ? maxArea === itemMax : !maxArea);
+                      return (
+                        <button
+                          key={item.value}
+                          type="button"
+                          onClick={() => {
+                            const next = new URLSearchParams(searchParams);
+                            if (active) {
+                              next.delete('minArea');
+                              next.delete('maxArea');
+                            } else {
+                              if (itemMin) next.set('minArea', itemMin);
+                              if (itemMax && itemMax !== '99999999') next.set('maxArea', itemMax);
+                              else next.delete('maxArea');
+                            }
+                            next.set('page', '1');
+                            setSearchParams(next);
+                          }}
+                          className={`py-1.5 px-3 rounded-lg border font-medium text-left ${
+                            active
+                              ? 'bg-[#F7F4ED] border-[#B89A65] text-[#172C3B] font-bold'
+                              : 'border-gray-200 text-gray-600'
+                          }`}
+                        >
+                          {item.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ) : (
+                <div>
+                  <h4 className="text-xs font-bold text-gray-700 uppercase tracking-wider mb-2">
+                    Bedrooms
+                  </h4>
+                  <div className="grid grid-cols-2 gap-2 text-xs">
+                    {['1', '2', '3', '4'].map((b) => (
+                      <button
+                        key={b}
+                        type="button"
+                        onClick={() => updateParam('bedrooms', bedrooms === b ? '' : b)}
+                        className={`py-1.5 rounded-lg border font-medium ${
+                          bedrooms === b
+                            ? 'bg-[#F7F4ED] border-[#B89A65] text-[#172C3B] font-bold'
+                            : 'border-gray-200 text-gray-600'
+                        }`}
+                      >
+                        {b} BHK
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
 
             <div className="pt-4 border-t border-gray-100 flex space-x-2">

@@ -3,47 +3,10 @@ import { useParams, Link } from 'react-router-dom';
 import { Helmet } from 'react-helmet-async';
 import { ArrowLeft, Calendar, User, Share2, BookOpen, CheckCircle2 } from 'lucide-react';
 import apiClient from '../../api/client';
+import { LEGAL_DRAFT_CONTENT } from '../../config/zameenFormats';
 
 const STATIC_FALLBACK_CONTENT = {
-  'terms-of-service': {
-    title: 'Terms of Service & Platform Guidelines',
-    category: 'LEGAL',
-    readTime: '6 min read',
-    publishedAt: '2026-01-15',
-    author: 'Nagpur Estates Legal Advisory',
-    excerpt: 'Detailed terms and compliance framework governing real estate listings, agent accreditation, and consumer rights in Nagpur.',
-    body: `
-      <h3>1. Agreement to Terms</h3>
-      <p>By accessing or using Nagpur Estates (nagpurestate.com), you agree to comply with and be bound by these Terms of Service. Our platform functions as an exclusive digital real estate marketplace connecting verified developers, certified brokers, and discerning buyers across Nagpur, Maharashtra.</p>
-      
-      <h3>2. Listing Authenticity & MahaRERA Compliance</h3>
-      <p>Every commercial development, residential project, and plotted layout advertised on this platform must comply with the Real Estate (Regulation and Development) Act, 2016 (MahaRERA). Listing creators warrant that all sanctions, floor plans, pricing sheets, and project completion dates are accurate and approved by the Nagpur Municipal Corporation (NMC) or Nagpur Metropolitan Region Development Authority (NMRDA).</p>
-      
-      <h3>3. 90-Day Listing Lifecycle & Verification</h3>
-      <p>To ensure high data hygiene and eliminate ghost listings, properties published on Nagpur Estates remain active for a maximum duration of 90 days. Property owners and authorized agents must re-validate availability, price adjustments, or occupancy status prior to cycle expiration.</p>
-
-      <h3>4. User Privacy & Lead Routing</h3>
-      <p>Direct inquiries, site visit requests, and contact details shared on this portal are handled under strict confidentiality protocols. Data is transmitted exclusively to the verified listing owner or our dedicated concierge team to facilitate legitimate viewings.</p>
-    `
-  },
-  'privacy-policy': {
-    title: 'Privacy Policy & Data Governance',
-    category: 'LEGAL',
-    readTime: '5 min read',
-    publishedAt: '2026-01-15',
-    author: 'Nagpur Estates Trust & Safety',
-    excerpt: 'How Nagpur Estates safeguards customer records, authentication credentials, and search preferences.',
-    body: `
-      <h3>1. Information Collection</h3>
-      <p>We collect essential information required to verify buyer eligibility, facilitate instant WhatsApp and SMS communication, and authenticate verified property listings. This includes mobile phone numbers verified via secure one-time passwords (OTP), verified email addresses, and geographical search parameters.</p>
-      
-      <h3>2. Data Usage & Security</h3>
-      <p>Under no circumstances are customer databases sold or rented to third-party marketing entities. Information is strictly utilized for user session management, automated property alerts, scheduled site visit coordination, and platform security audits.</p>
-      
-      <h3>3. Cookies and Analytics</h3>
-      <p>We deploy standard session cookies and privacy-preserving analytics to personalize locality insights, remember currency formatting preferences, and monitor platform performance across devices.</p>
-    `
-  },
+  ...LEGAL_DRAFT_CONTENT,
   'rera-compliance-guide': {
     title: 'MahaRERA Compliance & Buyer Protection Guide',
     category: 'GUIDE',

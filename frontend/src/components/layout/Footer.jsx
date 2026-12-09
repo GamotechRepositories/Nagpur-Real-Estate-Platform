@@ -89,8 +89,8 @@ const Footer = () => {
                 </Link>
               </li>
               <li>
-                <Link to="/properties?category=PLOT" className="hover:text-[#B89A65] transition-colors">
-                  Plots & Land
+                <Link to="/properties?transactionType=LAND" className="hover:text-[#B89A65] transition-colors">
+                  Land (Commercial / Residential / Agriculture)
                 </Link>
               </li>
               <li>
@@ -134,7 +134,12 @@ const Footer = () => {
               </li>
               <li>
                 <Link to="/post-property" className="hover:text-[#B89A65] transition-colors">
-                  Post Free Property Ad
+                  Post Property (7-Day Verification)
+                </Link>
+              </li>
+              <li>
+                <Link to="/document-verification" className="hover:text-[#B89A65] transition-colors">
+                  Document Verification Center
                 </Link>
               </li>
               <li className="pt-2 text-white/60 text-[11px] leading-relaxed">
@@ -149,10 +154,11 @@ const Footer = () => {
         </div>
 
         <div className="pt-8 flex flex-col sm:flex-row items-center justify-between text-xs text-white/50 space-y-4 sm:space-y-0">
-          <p>© {new Date().getFullYear()} Nagpur Realty. All rights reserved. MahaRERA registered marketplace.</p>
-          <div className="flex space-x-6">
-            <Link to="/content/terms-of-service" className="hover:text-white/80">Terms</Link>
-            <Link to="/content/privacy-policy" className="hover:text-white/80">Privacy</Link>
+          <p>© {new Date().getFullYear()} Zameen Par (Nagpur Realty). All rights reserved. MahaRERA registered marketplace.</p>
+          <div className="flex flex-wrap gap-4 sm:gap-6">
+            <Link to="/content/terms-of-service" className="hover:text-white/80">Terms & Conditions</Link>
+            <Link to="/content/privacy-policy" className="hover:text-white/80">Privacy Policy</Link>
+            <Link to="/document-verification" className="hover:text-white/80">Verification SLA</Link>
             <Link to="/content/disclaimer" className="hover:text-white/80">MahaRERA Disclaimer</Link>
             <Link to="/admin/login" className="hover:text-[#B89A65]">Admin Portal</Link>
           </div>

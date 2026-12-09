@@ -10,6 +10,7 @@ import { PERMISSIONS, hasPermission } from './config/permissions';
 const LoginPage = lazy(() => import('./pages/Auth/LoginPage'));
 const DashboardPage = lazy(() => import('./pages/Dashboard/DashboardPage'));
 const ModerationQueuePage = lazy(() => import('./pages/Moderation/ModerationQueuePage'));
+const DocumentVerificationPage = lazy(() => import('./pages/Moderation/DocumentVerificationPage'));
 const ListingsManagementPage = lazy(() => import('./pages/Listings/ListingsManagementPage'));
 const AddPropertyPage = lazy(() => import('./pages/Listings/AddPropertyPage'));
 const PropertyViewPage = lazy(() => import('./pages/Listings/PropertyViewPage'));
@@ -129,11 +130,12 @@ function App() {
             <Route
               element={
                 <ProtectedRoute
-                  requiredPermissions={[PERMISSIONS.MODERATION_VIEW, PERMISSIONS.MODERATION_REVIEW]}
+                  requiredPermissions={[PERMISSIONS.MODERATION_VIEW, PERMISSIONS.MODERATION_REVIEW, PERMISSIONS.LISTINGS_VIEW]}
                 />
               }
             >
               <Route path="/moderation" element={<ModerationQueuePage />} />
+              <Route path="/document-verification" element={<DocumentVerificationPage />} />
             </Route>
 
             {/* Listings */}

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import '../../../core/constants/app_colors.dart';
+import '../../../core/constants/zameen_formats.dart';
 import '../../../providers/property_provider.dart';
 import '../../properties/property_list_screen.dart';
 
@@ -54,17 +55,23 @@ class HeroSearchWidget extends StatefulWidget {
 
 class _HeroSearchWidgetState extends State<HeroSearchWidget> {
   String _locality = 'All Localities';
+  String _category = '';
   String _propertyType = '';
   String _budget = '';
   String _bedrooms = '';
+  String _areaRange = '';
+  String _lastSyncedTab = 'Buy';
 
   void _onSearchPressed() {
     final propProv = Provider.of<PropertyProvider>(context, listen: false);
+    final isLand = propProv.activeTab == 'Land';
     propProv.setFilters(
       locality: _locality == 'All Localities' ? '' : _locality,
+      category: _category,
       propertyType: _propertyType,
       budget: _budget,
-      bedrooms: _bedrooms,
+      bedrooms: isLand ? '' : _bedrooms,
+      areaRange: isLand ? _areaRange : '',
     );
 
     Navigator.push(
@@ -77,6 +84,23 @@ class _HeroSearchWidgetState extends State<HeroSearchWidget> {
   Widget build(BuildContext context) {
     final propProv = Provider.of<PropertyProvider>(context);
     final activeTab = propProv.activeTab;
+    if (_lastSyncedTab != activeTab) {
+      _lastSyncedTab = activeTab;
+      _category = '';
+      _propertyType = '';
+      _budget = '';
+      _bedrooms = '';
+      _areaRange = '';
+    }
+
+    final isLand = activeTab == 'Land';
+    final categories = ZameenFormats.categoriesForTab(activeTab);
+    final safeCategory = categories.any((c) => c.value == _category) ? _category : '';
+    final types = ZameenFormats.propertyTypesForFilter(activeTab, safeCategory);
+    final safeType = types.any((t) => t.value == _propertyType) ? _propertyType : '';
+    final budgets = ZameenFormats.budgetOptionsForTab(activeTab);
+    final safeBudget = budgets.any((b) => b.value == _budget) ? _budget : '';
+    final showBhk = !isLand && safeCategory != 'COMMERCIAL';
     final topInset = MediaQuery.of(context).padding.top + 96;
 
     return Column(
@@ -164,7 +188,7 @@ class _HeroSearchWidgetState extends State<HeroSearchWidget> {
           padding: const EdgeInsets.all(10),
           child: Column(
             children: [
-              // Tabs: Buy / Rent / Plots / Commercial
+              // Dynamic Tabs: Buy / Rent / Land
               Container(
                 decoration: BoxDecoration(
                   color: AppColors.lightGrey,
@@ -176,35 +200,58 @@ class _HeroSearchWidgetState extends State<HeroSearchWidget> {
                   children: [
                     _buildTabButton('Buy', activeTab, propProv),
                     _buildTabButton('Rent', activeTab, propProv),
-                    _buildTabButton('Plots', activeTab, propProv),
-                    _buildTabButton('Commercial', activeTab, propProv),
+                    _buildTabButton('Land', activeTab, propProv),
                   ],
                 ),
               ),
               const SizedBox(height: 7),
 
-              // Locality Dropdown
-              _buildDropdown<String>(
-                icon: Icons.location_on_outlined,
-                value: _locality,
-                items: kNagpurLocalities
-                    .map((loc) => DropdownMenuItem(value: loc, child: Text(loc)))
-                    .toList(),
-                onChanged: (val) {
-                  if (val != null) setState(() => _locality = val);
-                },
+              // Locality & Dynamic Category Row
+              Row(
+                children: [
+                  Expanded(
+                    child: _buildDropdown<String>(
+                      icon: Icons.location_on_outlined,
+                      value: _locality,
+                      items: kNagpurLocalities
+                          .map((loc) => DropdownMenuItem(value: loc, child: Text(loc, overflow: TextOverflow.ellipsis)))
+                          .toList(),
+                      onChanged: (val) {
+                        if (val != null) setState(() => _locality = val);
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: _buildDropdown<String>(
+                      icon: Icons.category_outlined,
+                      value: safeCategory,
+                      items: categories
+                          .map((c) => DropdownMenuItem(value: c.value, child: Text(c.label, overflow: TextOverflow.ellipsis)))
+                          .toList(),
+                      onChanged: (val) {
+                        if (val != null) {
+                          setState(() {
+                            _category = val;
+                            _propertyType = '';
+                          });
+                        }
+                      },
+                    ),
+                  ),
+                ],
               ),
               const SizedBox(height: 6),
 
-              // Property Type & Bedrooms Row
+              // Dynamic Property Type & (BHK or Sq.Ft Selector) Row
               Row(
                 children: [
                   Expanded(
                     child: _buildDropdown<String>(
                       icon: Icons.home_work_outlined,
-                      value: _propertyType,
-                      items: kPropertyTypes
-                          .map((t) => DropdownMenuItem(value: t['value']!, child: Text(t['label']!)))
+                      value: safeType,
+                      items: types
+                          .map((t) => DropdownMenuItem(value: t.value, child: Text(t.label, overflow: TextOverflow.ellipsis)))
                           .toList(),
                       onChanged: (val) {
                         if (val != null) setState(() => _propertyType = val);
@@ -213,27 +260,38 @@ class _HeroSearchWidgetState extends State<HeroSearchWidget> {
                   ),
                   const SizedBox(width: 6),
                   Expanded(
-                    child: _buildDropdown<String>(
-                      icon: Icons.bed_outlined,
-                      value: _bedrooms,
-                      items: kBedroomOptions
-                          .map((b) => DropdownMenuItem(value: b['value']!, child: Text(b['label']!)))
-                          .toList(),
-                      onChanged: (val) {
-                        if (val != null) setState(() => _bedrooms = val);
-                      },
-                    ),
+                    child: showBhk
+                        ? _buildDropdown<String>(
+                            icon: Icons.bed_outlined,
+                            value: _bedrooms,
+                            items: ZameenFormats.bedroomOptions
+                                .map((b) => DropdownMenuItem(value: b.value, child: Text(b.label)))
+                                .toList(),
+                            onChanged: (val) {
+                              if (val != null) setState(() => _bedrooms = val);
+                            },
+                          )
+                        : _buildDropdown<String>(
+                            icon: Icons.square_foot_outlined,
+                            value: _areaRange,
+                            items: ZameenFormats.landSqFtOptions
+                                .map((a) => DropdownMenuItem(value: a.value, child: Text(a.label, overflow: TextOverflow.ellipsis)))
+                                .toList(),
+                            onChanged: (val) {
+                              if (val != null) setState(() => _areaRange = val);
+                            },
+                          ),
                   ),
                 ],
               ),
               const SizedBox(height: 6),
 
-              // Budget Dropdown
+              // Dynamic Budget Dropdown
               _buildDropdown<String>(
                 icon: Icons.currency_rupee,
-                value: _budget,
-                items: kBudgetOptions
-                    .map((b) => DropdownMenuItem(value: b['value']!, child: Text(b['label']!)))
+                value: safeBudget,
+                items: budgets
+                    .map((b) => DropdownMenuItem(value: b.value, child: Text(b.label)))
                     .toList(),
                 onChanged: (val) {
                   if (val != null) setState(() => _budget = val);

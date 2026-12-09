@@ -17,6 +17,12 @@ import {
 import apiClient from '../../api/client';
 import { useAuthStore } from '../../store/useAuthStore';
 import AuthModal from '../../components/common/AuthModal';
+import {
+  LAND_CLASSIFICATIONS,
+  PROPERTY_SOURCES,
+  MANDATORY_DOCUMENT_DEFS,
+  DYNAMIC_FILTERS,
+} from '../../config/zameenFormats';
 
 const STEPS = [
   { id: 1, name: 'Basic Info' },
@@ -62,9 +68,19 @@ const PostPropertyPage = () => {
 
   // Form State
   const [formData, setFormData] = useState({
+    transactionType: 'BUY', // 'BUY' | 'RENT' | 'LAND'
     purpose: 'BUY',
     category: 'RESIDENTIAL',
+    landCategory: '',
     subtype: 'FLAT',
+    propertySource: 'EXTERNAL_SOURCE',
+    externalSourceDetails: { sourceName: '', sellerEntity: '', referenceNumber: '' },
+    surveyNumber: '',
+    documents: {
+      propertyTaxReceipt: { url: '', fileName: '', docNumber: '' },
+      electricityBill: { url: '', fileName: '', consumerNumber: '' },
+      surveyPropertyCard: { url: '', fileName: '', cardNumber: '' },
+    },
     title: '',
     description: '',
     price: '',
@@ -94,6 +110,7 @@ const PostPropertyPage = () => {
   });
 
   const [imageUrlInput, setImageUrlInput] = useState('');
+  const [uploadingDocKey, setUploadingDocKey] = useState('');
   const [projectsList, setProjectsList] = useState([]);
 
   React.useEffect(() => {
@@ -197,6 +214,15 @@ const PostPropertyPage = () => {
         return false;
       }
     }
+    if (step === 4) {
+      const missing = MANDATORY_DOCUMENT_DEFS.filter(
+        (d) => !formData.documents?.[d.key]?.url?.trim()
+      ).map((d) => d.label);
+      if (missing.length > 0) {
+        setError(`Mandatory verification documents required: ${missing.join(', ')}`);
+        return false;
+      }
+    }
     return true;
   };
 
@@ -221,14 +247,19 @@ const PostPropertyPage = () => {
     setError('');
 
     try {
+      const isLandMode = formData.transactionType === 'LAND' || formData.category === 'LAND';
       const payload = {
         ...formData,
+        transactionType: isLandMode ? 'LAND' : formData.transactionType,
+        purpose: isLandMode ? 'BUY' : formData.purpose,
+        category: isLandMode ? 'LAND' : formData.category,
+        landCategory: isLandMode ? formData.landCategory || 'COMMERCIAL' : '',
         project: formData.project || undefined,
         price: Number(formData.price),
         areaSqFt: Number(formData.areaSqFt),
-        bedrooms: Number(formData.bedrooms) || 0,
-        bathrooms: Number(formData.bathrooms) || 0,
-        balconies: Number(formData.balconies) || 0,
+        bedrooms: isLandMode ? 0 : Number(formData.bedrooms) || 0,
+        bathrooms: isLandMode ? 0 : Number(formData.bathrooms) || 0,
+        balconies: isLandMode ? 0 : Number(formData.balconies) || 0,
         floor: Number(formData.floor) || 0,
         totalFloors: Number(formData.totalFloors) || 1,
         latitude: Number(formData.latitude),
@@ -256,10 +287,10 @@ const PostPropertyPage = () => {
               <CheckCircle className="w-8 h-8" />
             </div>
             <h2 className="font-serif text-2xl sm:text-3xl font-bold text-[#172C3B]">
-              Property Submitted Successfully!
+              Submitted for Mandatory 7-Day Verification!
             </h2>
             <p className="text-xs sm:text-sm text-gray-600 leading-relaxed">
-              Your property has been submitted for moderation. Once verified by our team, it will go live for thousands of verified Nagpur buyers and tenants.
+              Your property and all 3 mandatory verification documents have been received. Zameen Par performs a mandatory 7-day verification review before approving your listing to go live.
             </p>
             <div className="pt-4 flex flex-col sm:flex-row justify-center gap-3">
               <Link
@@ -367,58 +398,109 @@ const PostPropertyPage = () => {
                     Basic Information
                   </h2>
 
-                  {/* Listing Type Radio: Buy / Rent */}
+                  {/* Listing Transaction Type: Buy / Rent / Land */}
                   <div className="space-y-2">
                     <label className="block text-xs font-bold text-gray-700">
-                      Listing Type <span className="text-red-500">*</span>
+                      Transaction Type <span className="text-red-500">*</span>
                     </label>
                     <div className="flex items-center space-x-6 text-sm text-gray-700 pt-1">
-                      <label className="flex items-center space-x-2 cursor-pointer">
-                        <input
-                          type="radio"
-                          name="purpose"
-                          checked={formData.purpose === 'BUY'}
-                          onChange={() => updateField('purpose', 'BUY')}
-                          className="h-4 w-4 text-[#B89A65] focus:ring-[#B89A65] border-gray-300"
-                        />
-                        <span>Buy</span>
-                      </label>
-                      <label className="flex items-center space-x-2 cursor-pointer">
-                        <input
-                          type="radio"
-                          name="purpose"
-                          checked={formData.purpose === 'RENT'}
-                          onChange={() => updateField('purpose', 'RENT')}
-                          className="h-4 w-4 text-[#B89A65] focus:ring-[#B89A65] border-gray-300"
-                        />
-                        <span>Rent</span>
-                      </label>
+                      {['BUY', 'RENT', 'LAND'].map((tx) => (
+                        <label key={tx} className="flex items-center space-x-2 cursor-pointer">
+                          <input
+                            type="radio"
+                            name="transactionType"
+                            checked={formData.transactionType === tx}
+                            onChange={() =>
+                              setFormData((prev) => ({
+                                ...prev,
+                                transactionType: tx,
+                                purpose: tx === 'RENT' ? 'RENT' : 'BUY',
+                                category: tx === 'LAND' ? 'LAND' : 'RESIDENTIAL',
+                                landCategory: tx === 'LAND' ? 'COMMERCIAL' : '',
+                                subtype: tx === 'LAND' ? 'COMMERCIAL_PLOT' : 'FLAT',
+                                bedrooms: tx === 'LAND' ? 0 : prev.bedrooms,
+                              }))
+                            }
+                            className="h-4 w-4 text-[#B89A65] focus:ring-[#B89A65] border-gray-300"
+                          />
+                          <span>{tx === 'BUY' ? 'Buy' : tx === 'RENT' ? 'Rent' : 'Land'}</span>
+                        </label>
+                      ))}
                     </div>
                   </div>
 
-                  {/* Property Type Dropdown */}
-                  <div className="space-y-1.5">
-                    <label className="block text-xs font-bold text-gray-700">
-                      Property Type <span className="text-red-500">*</span>
-                    </label>
-                    <select
-                      value={formData.subtype}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        updateField('subtype', val);
-                        if (val === 'PLOT') updateField('category', 'PLOT');
-                        else if (val.startsWith('COMMERCIAL')) updateField('category', 'COMMERCIAL');
-                        else updateField('category', 'RESIDENTIAL');
-                      }}
-                      className="w-full px-3.5 py-2.5 text-xs sm:text-sm bg-gray-50 border border-gray-200 rounded-lg focus:outline-none focus:border-[#B89A65] focus:bg-white"
-                    >
-                      <option value="FLAT">Flat / Apartment</option>
-                      <option value="INDEPENDENT_HOUSE">Independent House</option>
-                      <option value="VILLA">Villa</option>
-                      <option value="PLOT">Plot / Land</option>
-                      <option value="COMMERCIAL_OFFICE">Commercial Office</option>
-                    </select>
-                  </div>
+                  {/* Dynamic Category & Subtype */}
+                  {formData.transactionType === 'LAND' ? (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div className="space-y-1.5">
+                        <label className="block text-xs font-bold text-gray-700">
+                          Land Category (3 Approved Classes) <span className="text-red-500">*</span>
+                        </label>
+                        <select
+                          value={formData.landCategory || 'COMMERCIAL'}
+                          onChange={(e) => {
+                            const lc = e.target.value;
+                            const match = LAND_CLASSIFICATIONS.find((c) => c.value === lc);
+                            setFormData((prev) => ({
+                              ...prev,
+                              landCategory: lc,
+                              subtype: match?.subtype || 'COMMERCIAL_PLOT',
+                              bedrooms: 0,
+                            }));
+                          }}
+                          className="w-full px-3.5 py-2.5 text-xs sm:text-sm bg-gray-50 border border-gray-200 rounded-lg focus:outline-none focus:border-[#B89A65] focus:bg-white"
+                        >
+                          {LAND_CLASSIFICATIONS.map((c) => (
+                            <option key={c.value} value={c.value}>{c.label}</option>
+                          ))}
+                        </select>
+                      </div>
+                      <div className="space-y-1.5">
+                        <label className="block text-xs font-bold text-gray-700">Land Subtype *</label>
+                        <select
+                          value={formData.subtype}
+                          onChange={(e) => updateField('subtype', e.target.value)}
+                          className="w-full px-3.5 py-2.5 text-xs sm:text-sm bg-gray-50 border border-gray-200 rounded-lg focus:outline-none focus:border-[#B89A65] focus:bg-white"
+                        >
+                          {(DYNAMIC_FILTERS.Land.subtypesByCategory[formData.landCategory || 'COMMERCIAL'] || []).map((st) => (
+                            <option key={st.value} value={st.value}>{st.label}</option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div className="space-y-1.5">
+                        <label className="block text-xs font-bold text-gray-700">Category *</label>
+                        <select
+                          value={formData.category}
+                          onChange={(e) => {
+                            const c = e.target.value;
+                            updateField('category', c);
+                            updateField('subtype', c === 'COMMERCIAL' ? 'COMMERCIAL_SHOP' : 'FLAT');
+                          }}
+                          className="w-full px-3.5 py-2.5 text-xs sm:text-sm bg-gray-50 border border-gray-200 rounded-lg focus:outline-none focus:border-[#B89A65] focus:bg-white"
+                        >
+                          <option value="RESIDENTIAL">Residential</option>
+                          <option value="COMMERCIAL">Commercial</option>
+                        </select>
+                      </div>
+                      <div className="space-y-1.5">
+                        <label className="block text-xs font-bold text-gray-700">Property Type *</label>
+                        <select
+                          value={formData.subtype}
+                          onChange={(e) => updateField('subtype', e.target.value)}
+                          className="w-full px-3.5 py-2.5 text-xs sm:text-sm bg-gray-50 border border-gray-200 rounded-lg focus:outline-none focus:border-[#B89A65] focus:bg-white"
+                        >
+                          {(DYNAMIC_FILTERS[formData.transactionType === 'RENT' ? 'Rent' : 'Buy'].subtypesByCategory[formData.category] || [])
+                            .filter((t) => t.value)
+                            .map((t) => (
+                              <option key={t.value} value={t.value}>{t.label}</option>
+                            ))}
+                        </select>
+                      </div>
+                    </div>
+                  )}
 
                   {/* Property Title */}
                   <div className="space-y-1.5">
@@ -502,39 +584,65 @@ const PostPropertyPage = () => {
                       />
                     </div>
 
-                    <div>
-                      <label className="block text-xs font-bold text-gray-700 mb-1">
-                        Bedrooms
-                      </label>
-                      <select
-                        value={formData.bedrooms}
-                        onChange={(e) => updateField('bedrooms', Number(e.target.value))}
-                        className="w-full px-3.5 py-2.5 text-xs sm:text-sm bg-gray-50 border border-gray-200 rounded-lg focus:outline-none focus:border-[#B89A65]"
-                      >
-                        {[1, 2, 3, 4, 5].map((b) => (
-                          <option key={b} value={b}>
-                            {b} BHK
-                          </option>
-                        ))}
-                      </select>
-                    </div>
+                    {formData.transactionType === 'LAND' ? (
+                      <div className="sm:col-span-2 bg-[#F7F4ED] p-3.5 rounded-xl border border-[#B89A65]/30 space-y-2">
+                        <label className="block text-xs font-bold text-[#172C3B]">
+                          Square Feet Area Presets (Replaces BHK for Land)
+                        </label>
+                        <div className="flex flex-wrap gap-2">
+                          {[1500, 3000, 5000, 10000, 21780, 43560].map((sq) => (
+                            <button
+                              key={sq}
+                              type="button"
+                              onClick={() => updateField('areaSqFt', sq)}
+                              className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition ${
+                                Number(formData.areaSqFt) === sq
+                                  ? 'bg-[#172C3B] text-white border-[#172C3B]'
+                                  : 'bg-white text-gray-700 border-gray-200 hover:bg-gray-50'
+                              }`}
+                            >
+                              {sq.toLocaleString('en-IN')} Sq.Ft
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    ) : (
+                      <>
+                        <div>
+                          <label className="block text-xs font-bold text-gray-700 mb-1">
+                            Bedrooms
+                          </label>
+                          <select
+                            value={formData.bedrooms}
+                            onChange={(e) => updateField('bedrooms', Number(e.target.value))}
+                            className="w-full px-3.5 py-2.5 text-xs sm:text-sm bg-gray-50 border border-gray-200 rounded-lg focus:outline-none focus:border-[#B89A65]"
+                          >
+                            {[1, 2, 3, 4, 5].map((b) => (
+                              <option key={b} value={b}>
+                                {b} BHK
+                              </option>
+                            ))}
+                          </select>
+                        </div>
 
-                    <div>
-                      <label className="block text-xs font-bold text-gray-700 mb-1">
-                        Bathrooms
-                      </label>
-                      <select
-                        value={formData.bathrooms}
-                        onChange={(e) => updateField('bathrooms', Number(e.target.value))}
-                        className="w-full px-3.5 py-2.5 text-xs sm:text-sm bg-gray-50 border border-gray-200 rounded-lg focus:outline-none focus:border-[#B89A65]"
-                      >
-                        {[1, 2, 3, 4].map((b) => (
-                          <option key={b} value={b}>
-                            {b}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
+                        <div>
+                          <label className="block text-xs font-bold text-gray-700 mb-1">
+                            Bathrooms
+                          </label>
+                          <select
+                            value={formData.bathrooms}
+                            onChange={(e) => updateField('bathrooms', Number(e.target.value))}
+                            className="w-full px-3.5 py-2.5 text-xs sm:text-sm bg-gray-50 border border-gray-200 rounded-lg focus:outline-none focus:border-[#B89A65]"
+                          >
+                            {[1, 2, 3, 4].map((b) => (
+                              <option key={b} value={b}>
+                                {b}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      </>
+                    )}
 
                     <div>
                       <label className="block text-xs font-bold text-gray-700 mb-1">
@@ -779,6 +887,122 @@ const PostPropertyPage = () => {
                         </div>
                       ))}
                     </div>
+                    {/* Mandatory Documents (3 Required + Ownership Source + 7-Day SLA) */}
+                    <div className="pt-4 border-t border-gray-100 space-y-4">
+                      <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 text-xs text-amber-900">
+                        <strong>Mandatory 7-Day Verification &amp; 3 Required Documents:</strong> Upload Property Tax Receipt, Electricity Bill, and Survey / Property Card below. Every submitted property is verified within a 7-day window before approval.
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                          <label className="block text-xs font-bold text-gray-700 mb-1">Ownership Source *</label>
+                          <select
+                            value={formData.propertySource}
+                            onChange={(e) => updateField('propertySource', e.target.value)}
+                            className="w-full px-3 py-2 text-xs bg-gray-50 border border-gray-200 rounded-lg"
+                          >
+                            {PROPERTY_SOURCES.map((s) => (
+                              <option key={s.value} value={s.value}>{s.label}</option>
+                            ))}
+                          </select>
+                        </div>
+                        <div>
+                          <label className="block text-xs font-bold text-gray-700 mb-1">Survey / Khasra / Gat No.</label>
+                          <input
+                            type="text"
+                            value={formData.surveyNumber}
+                            onChange={(e) => updateField('surveyNumber', e.target.value)}
+                            placeholder="e.g. Khasra No. 48/2B"
+                            className="w-full px-3 py-2 text-xs bg-gray-50 border border-gray-200 rounded-lg font-mono"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                        {MANDATORY_DOCUMENT_DEFS.map((docDef) => {
+                          const doc = formData.documents?.[docDef.key] || {};
+                          return (
+                            <div key={docDef.key} className="p-3 rounded-xl border border-[#E9E4DA] bg-[#F7F4ED] space-y-2 text-xs">
+                              <div className="font-bold text-[#172C3B]">{docDef.label} *</div>
+                              <input
+                                type="text"
+                                value={doc[docDef.numberField] || ''}
+                                onChange={(e) =>
+                                  setFormData((prev) => ({
+                                    ...prev,
+                                    documents: {
+                                      ...prev.documents,
+                                      [docDef.key]: {
+                                        ...prev.documents[docDef.key],
+                                        [docDef.numberField]: e.target.value,
+                                      },
+                                    },
+                                  }))
+                                }
+                                placeholder={docDef.placeholder}
+                                className="w-full px-2.5 py-1.5 rounded bg-white border border-gray-200 font-mono text-[11px]"
+                              />
+                              <label className="block text-center py-1.5 px-2 rounded bg-white border border-dashed border-[#B89A65] text-[#172C3B] font-semibold cursor-pointer text-[11px]">
+                                {uploadingDocKey === docDef.key ? 'Uploading...' : doc.fileName || 'Upload PDF / Image'}
+                                <input
+                                  type="file"
+                                  accept=".pdf,.jpg,.jpeg,.png,.webp"
+                                  className="hidden"
+                                  onChange={async (e) => {
+                                    const file = e.target.files?.[0];
+                                    if (!file) return;
+                                    setUploadingDocKey(docDef.key);
+                                    try {
+                                      const fd = new FormData();
+                                      fd.append('folder', 'documents');
+                                      fd.append('file', file);
+                                      const res = await apiClient.post('/upload/single', fd, {
+                                        headers: { 'Content-Type': 'multipart/form-data' },
+                                      });
+                                      if (res.data?.data?.url) {
+                                        setFormData((prev) => ({
+                                          ...prev,
+                                          documents: {
+                                            ...prev.documents,
+                                            [docDef.key]: {
+                                              ...prev.documents[docDef.key],
+                                              url: res.data.data.url,
+                                              fileName: res.data.data.originalName || file.name,
+                                            },
+                                          },
+                                        }));
+                                      }
+                                    } catch (err) {
+                                      setError(err.response?.data?.message || 'Document upload failed.');
+                                    } finally {
+                                      setUploadingDocKey('');
+                                    }
+                                  }}
+                                />
+                              </label>
+                              <input
+                                type="url"
+                                value={doc.url || ''}
+                                onChange={(e) =>
+                                  setFormData((prev) => ({
+                                    ...prev,
+                                    documents: {
+                                      ...prev.documents,
+                                      [docDef.key]: {
+                                        ...prev.documents[docDef.key],
+                                        url: e.target.value,
+                                      },
+                                    },
+                                  }))
+                                }
+                                placeholder="Or paste document URL"
+                                className="w-full px-2.5 py-1 rounded bg-white border border-gray-200 text-[10px] font-mono"
+                              />
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
                   </div>
 
                   {/* Action Buttons */}
@@ -815,7 +1039,14 @@ const PostPropertyPage = () => {
                     <div className="flex items-start justify-between">
                       <div>
                         <span className="text-[10px] font-semibold uppercase px-2 py-0.5 bg-[#B89A65] text-white rounded">
-                          {formData.purpose === 'BUY' ? 'For Sale' : 'For Rent'}
+                          {formData.transactionType === 'LAND'
+                            ? `LAND • ${formData.landCategory || 'COMMERCIAL'}`
+                            : formData.purpose === 'RENT'
+                            ? 'For Rent'
+                            : 'For Buy / Sale'}
+                        </span>
+                        <span className="ml-2 text-[10px] font-semibold uppercase px-2 py-0.5 bg-[#172C3B] text-white rounded">
+                          {formData.propertySource === 'COMPANY_OWNED' ? 'Company-Owned' : 'External Source'}
                         </span>
                         <h3 className="font-serif text-lg font-bold text-[#172C3B] mt-2">
                           {formData.title}
@@ -838,14 +1069,20 @@ const PostPropertyPage = () => {
                       {formData.description}
                     </p>
 
-                    <div className="pt-2 border-t border-gray-200/60 flex items-center space-x-4 text-xs text-gray-600">
-                      <span>{formData.bedrooms} BHK</span>
+                    <div className="pt-2 border-t border-gray-200/60 flex flex-wrap items-center gap-3 text-xs text-gray-600">
+                      {formData.transactionType === 'LAND' ? (
+                        <span>{formData.areaSqFt} Sq.Ft ({formData.landCategory} Land)</span>
+                      ) : (
+                        <>
+                          <span>{formData.bedrooms} BHK</span>
+                          <span>•</span>
+                          <span>{formData.bathrooms} Bath</span>
+                        </>
+                      )}
                       <span>•</span>
-                      <span>{formData.bathrooms} Bath</span>
+                      <span>3/3 Mandatory Docs Attached</span>
                       <span>•</span>
-                      <span>{formData.furnishing?.replace(/_/g, ' ')}</span>
-                      <span>•</span>
-                      <span>{formData.possessionStatus?.replace(/_/g, ' ')}</span>
+                      <span className="text-amber-700 font-semibold">Mandatory 7-Day Verification SLA</span>
                     </div>
 
                     {formData.project && (

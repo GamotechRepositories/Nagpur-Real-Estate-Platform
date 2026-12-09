@@ -23,6 +23,7 @@ import Modal from '../../components/common/Modal';
 import EmptyState from '../../components/common/EmptyState';
 import Badge from '../../components/common/Badge';
 import { formatIndianPrice, formatDate } from '../../utils/formatters';
+import { MANDATORY_DOCUMENT_DEFS, computeVerificationTiming } from '../../config/propertyFormats';
 
 const REJECTION_PRESETS = [
   'Missing or invalid MahaRERA registration number',
@@ -337,8 +338,20 @@ export const ModerationQueuePage = () => {
 
                   {/* Info */}
                   <div className="space-y-1.5 flex-1 min-w-0">
-                    <div className="flex items-center space-x-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <Badge status={ticket.status} />
+                      <span
+                        className={`text-[10px] font-bold px-2 py-0.5 rounded border ${
+                          prop.propertySource === 'COMPANY_OWNED'
+                            ? 'bg-teal-50 text-teal-800 border-teal-200'
+                            : 'bg-indigo-50 text-indigo-800 border-indigo-200'
+                        }`}
+                      >
+                        {prop.propertySource === 'COMPANY_OWNED' ? 'Company-Owned' : 'External Source'}
+                      </span>
+                      <span className="text-[11px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded">
+                        {computeVerificationTiming(prop).daysRemaining}d left in {prop.verificationPeriodDays || 7}-day SLA
+                      </span>
                       <span className="text-xs text-slate-400">
                         Submitted {formatDate(ticket.createdAt)}
                       </span>
@@ -371,7 +384,26 @@ export const ModerationQueuePage = () => {
                       </span>
                     </div>
 
-                    {/* Owner summary */}
+                    {/* Mandatory Docs Status Strip & Owner Summary */}
+                    <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                      {MANDATORY_DOCUMENT_DEFS.map((d) => {
+                        const doc = prop.documents?.[d.key];
+                        const st = !doc?.url ? 'Missing' : doc.status === 'VERIFIED' ? 'Verified' : doc.status === 'REJECTED' ? 'Rejected' : 'Uploaded';
+                        const cls = st === 'Verified'
+                          ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                          : st === 'Rejected'
+                          ? 'bg-rose-50 text-rose-700 border-rose-200'
+                          : st === 'Uploaded'
+                          ? 'bg-amber-50 text-amber-700 border-amber-200'
+                          : 'bg-slate-100 text-slate-500 border-slate-200';
+                        return (
+                          <span key={d.key} className={`text-[10px] font-semibold px-2 py-0.5 rounded border ${cls}`}>
+                            {d.label}: {st}
+                          </span>
+                        );
+                      })}
+                    </div>
+
                     <div className="pt-2 border-t border-slate-100 flex flex-wrap items-center gap-3 text-xs text-slate-500">
                       <div className="flex items-center space-x-1">
                         <User className="w-3.5 h-3.5 text-slate-400" />

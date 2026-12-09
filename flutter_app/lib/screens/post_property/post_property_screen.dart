@@ -5,6 +5,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
+import '../../core/constants/zameen_formats.dart';
 import '../../core/network/api_client.dart';
 import '../../core/services/upload_service.dart';
 import '../../core/widgets/app_network_image.dart';
@@ -122,9 +123,16 @@ class _PostPropertyScreenState extends State<PostPropertyScreen> {
 
   // Step 1: Role & Basic Information
   final _titleController = TextEditingController(text: '3 BHK Luxury Apartment');
+  String _transactionType = 'BUY'; // 'BUY' | 'RENT' | 'LAND'
   String _purpose = 'BUY'; // 'BUY' | 'RENT'
-  String _category = 'RESIDENTIAL'; // 'RESIDENTIAL' | 'COMMERCIAL' | 'PLOT' | 'AGRICULTURAL'
-  String _subtype = 'FLAT'; // 'FLAT' | 'HOUSE_VILLA' | 'PLOT' | 'COMMERCIAL_SHOP' | 'COMMERCIAL_OFFICE' | 'PENTHOUSE' | 'AGRICULTURAL_LAND' | 'WAREHOUSE'
+  String _category = 'RESIDENTIAL'; // 'RESIDENTIAL' | 'COMMERCIAL' | 'LAND'
+  String _landCategory = 'COMMERCIAL'; // 'COMMERCIAL' | 'RESIDENTIAL' | 'AGRICULTURE'
+  String _subtype = 'FLAT'; // dynamically filtered by transaction & category
+  String _propertySource = 'EXTERNAL_SOURCE'; // 'COMPANY_OWNED' | 'EXTERNAL_SOURCE'
+  final _extSourceNameController = TextEditingController();
+  final _extSellerEntityController = TextEditingController();
+  final _extRefController = TextEditingController();
+  final _surveyNumberController = TextEditingController();
   String _condition = 'Ready to Move'; // 'Ready to Move' | 'Under Construction' | 'New Launch' | 'Resale'
   String _ownershipType = 'Freehold'; // 'Freehold' | 'Leasehold' | 'Co-operative Society' | 'Power of Attorney'
   final _descController = TextEditingController(
@@ -193,6 +201,24 @@ class _PostPropertyScreenState extends State<PostPropertyScreen> {
   bool _showManualUrlInput = false;
   final _manualUrlController = TextEditingController();
   final _manualFloorPlanController = TextEditingController();
+
+  // Mandatory Verification Documents (Property Tax Receipt, Electricity Bill, Survey/Property Card)
+  final Map<String, String> _docUrls = {
+    'propertyTaxReceipt': '',
+    'electricityBill': '',
+    'surveyPropertyCard': '',
+  };
+  final Map<String, String> _docFileNames = {
+    'propertyTaxReceipt': '',
+    'electricityBill': '',
+    'surveyPropertyCard': '',
+  };
+  final Map<String, TextEditingController> _docNumberControllers = {
+    'propertyTaxReceipt': TextEditingController(),
+    'electricityBill': TextEditingController(),
+    'surveyPropertyCard': TextEditingController(),
+  };
+  String _uploadingDocKey = '';
 
   // Contact / Seller Details
   final _sellerNameController = TextEditingController();
@@ -335,7 +361,42 @@ class _PostPropertyScreenState extends State<PostPropertyScreen> {
     _sellerWhatsappController.dispose();
     _sellerEmailController.dispose();
     _sellerNotesController.dispose();
+    _extSourceNameController.dispose();
+    _extSellerEntityController.dispose();
+    _extRefController.dispose();
+    _surveyNumberController.dispose();
+    for (final c in _docNumberControllers.values) {
+      c.dispose();
+    }
     super.dispose();
+  }
+
+  Future<void> _pickAndUploadMandatoryDoc(String docKey, ImageSource source) async {
+    try {
+      final XFile? picked = await _picker.pickImage(
+        source: source,
+        maxWidth: 1920,
+        maxHeight: 1920,
+        imageQuality: 85,
+      );
+      if (picked == null) return;
+      setState(() => _uploadingDocKey = docKey);
+      final url = await UploadService.uploadImage(File(picked.path), folder: 'documents');
+      if (mounted) {
+        setState(() {
+          _docUrls[docKey] = url;
+          _docFileNames[docKey] = picked.name;
+          _uploadingDocKey = '';
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _uploadingDocKey = '');
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Document upload failed: $e'), backgroundColor: AppColors.errorRed),
+        );
+      }
+    }
   }
 
   // -------------------------------------------------------------
@@ -556,6 +617,17 @@ class _PostPropertyScreenState extends State<PostPropertyScreen> {
         setState(() => _error = 'Please enter a valid 6-digit Nagpur pincode.');
         return false;
       }
+    } else if (step == 5) {
+      final missingDocs = <String>[];
+      for (final d in ZameenFormats.mandatoryDocuments) {
+        if ((_docUrls[d.key] ?? '').trim().isEmpty) {
+          missingDocs.add(d.label);
+        }
+      }
+      if (missingDocs.isNotEmpty) {
+        setState(() => _error = 'Mandatory documents required: ${missingDocs.join(', ')}');
+        return false;
+      }
     }
     return true;
   }
@@ -564,7 +636,7 @@ class _PostPropertyScreenState extends State<PostPropertyScreen> {
   // SUBMISSION TO /api/properties (Exact Admin Match + Role)
   // -------------------------------------------------------------
   Future<void> _submitProperty() async {
-    for (int s = 1; s <= 4; s++) {
+    for (int s = 1; s <= 5; s++) {
       if (!_validateStep(s)) {
         setState(() => _currentStep = s);
         return;
@@ -584,12 +656,39 @@ class _PostPropertyScreenState extends State<PostPropertyScreen> {
         ? _descController.text.trim()
         : '$cleanTitle located in $_localityName, Nagpur.';
 
-    // Matches Admin AddPropertyPage.jsx payload EXACTLY
+    final isLandMode = _transactionType == 'LAND' || _category == 'LAND';
+    // Matches Admin AddPropertyPage.jsx payload + Mandatory Docs & 7-Day SLA
     final payload = {
       'title': cleanTitle,
-      'purpose': _purpose,
-      'category': _category,
+      'transactionType': isLandMode ? 'LAND' : _transactionType,
+      'purpose': isLandMode ? 'BUY' : _purpose,
+      'category': isLandMode ? 'LAND' : _category,
+      'landCategory': isLandMode ? _landCategory : '',
       'subtype': _subtype,
+      'propertySource': _propertySource,
+      'externalSourceDetails': {
+        'sourceName': _extSourceNameController.text.trim(),
+        'sellerEntity': _extSellerEntityController.text.trim(),
+        'referenceNumber': _extRefController.text.trim(),
+      },
+      'surveyNumber': _surveyNumberController.text.trim(),
+      'documents': {
+        'propertyTaxReceipt': {
+          'url': (_docUrls['propertyTaxReceipt'] ?? '').trim(),
+          'fileName': _docFileNames['propertyTaxReceipt'] ?? 'property-tax-receipt',
+          'docNumber': _docNumberControllers['propertyTaxReceipt']!.text.trim(),
+        },
+        'electricityBill': {
+          'url': (_docUrls['electricityBill'] ?? '').trim(),
+          'fileName': _docFileNames['electricityBill'] ?? 'electricity-bill',
+          'consumerNumber': _docNumberControllers['electricityBill']!.text.trim(),
+        },
+        'surveyPropertyCard': {
+          'url': (_docUrls['surveyPropertyCard'] ?? '').trim(),
+          'fileName': _docFileNames['surveyPropertyCard'] ?? 'survey-property-card',
+          'cardNumber': _docNumberControllers['surveyPropertyCard']!.text.trim(),
+        },
+      },
       'condition': _condition,
       'ownershipType': _ownershipType,
       'project': _selectedProjectId.isNotEmpty ? _selectedProjectId : null,
@@ -612,7 +711,7 @@ class _PostPropertyScreenState extends State<PostPropertyScreen> {
       'plotAreaSqFt': num.tryParse(_plotAreaController.text) ?? 0,
       'roadWidthFt': num.tryParse(_roadWidthController.text) ?? 30,
       'areaUnit': 'Sq.Ft',
-      'bedrooms': _bedrooms,
+      'bedrooms': isLandMode ? 0 : _bedrooms,
       'bathrooms': _bathrooms,
       'balconies': _balconies,
       'floor': _floor,
@@ -738,13 +837,13 @@ class _PostPropertyScreenState extends State<PostPropertyScreen> {
                   ),
                   const SizedBox(height: 16),
                   Text(
-                    'Property Created Successfully!',
+                    'Submitted for 7-Day Verification',
                     textAlign: TextAlign.center,
                     style: GoogleFonts.inter(fontSize: 18, fontWeight: FontWeight.bold, color: AppColors.primaryText),
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    'Your listing has been submitted for review. It will be verified and published on Nagpur Realty.',
+                    'Your listing and 3 mandatory documents have been submitted to Zameen Par. Every property undergoes a mandatory 7-day verification period before going live.',
                     textAlign: TextAlign.center,
                     style: GoogleFonts.inter(fontSize: 12.5, color: AppColors.secondaryText, height: 1.4),
                   ),
@@ -1104,24 +1203,40 @@ class _PostPropertyScreenState extends State<PostPropertyScreen> {
           ),
           const SizedBox(height: 16),
 
-          // Purpose & Category (2 Columns)
+          // Transaction Type & Dynamic Category (2 Columns)
           Row(
             children: [
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    _buildFieldLabel('Purpose *'),
+                    _buildFieldLabel('Transaction Type *'),
                     const SizedBox(height: 6),
                     DropdownButtonFormField<String>(
-                      value: _purpose,
+                      value: _transactionType,
                       isExpanded: true,
                       decoration: _inputDecoration(''),
                       items: const [
-                        DropdownMenuItem(value: 'BUY', child: Text('Sell / Buy')),
+                        DropdownMenuItem(value: 'BUY', child: Text('Buy / Sell')),
                         DropdownMenuItem(value: 'RENT', child: Text('Rent / Lease')),
+                        DropdownMenuItem(value: 'LAND', child: Text('Land')),
                       ],
-                      onChanged: (v) => setState(() => _purpose = v ?? 'BUY'),
+                      onChanged: (v) {
+                        final tx = v ?? 'BUY';
+                        setState(() {
+                          _transactionType = tx;
+                          _purpose = tx == 'RENT' ? 'RENT' : 'BUY';
+                          if (tx == 'LAND') {
+                            _category = 'LAND';
+                            _landCategory = 'COMMERCIAL';
+                            _subtype = 'COMMERCIAL_PLOT';
+                            _bedrooms = 0;
+                          } else {
+                            if (_category == 'LAND') _category = 'RESIDENTIAL';
+                            _subtype = _category == 'COMMERCIAL' ? 'COMMERCIAL_SHOP' : 'FLAT';
+                          }
+                        });
+                      },
                     ),
                   ],
                 ),
@@ -1131,20 +1246,48 @@ class _PostPropertyScreenState extends State<PostPropertyScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    _buildFieldLabel('Category *'),
-                    const SizedBox(height: 6),
-                    DropdownButtonFormField<String>(
-                      value: _category,
-                      isExpanded: true,
-                      decoration: _inputDecoration(''),
-                      items: const [
-                        DropdownMenuItem(value: 'RESIDENTIAL', child: Text('Residential')),
-                        DropdownMenuItem(value: 'COMMERCIAL', child: Text('Commercial')),
-                        DropdownMenuItem(value: 'PLOT', child: Text('Plot / Land')),
-                        DropdownMenuItem(value: 'AGRICULTURAL', child: Text('Agricultural')),
-                      ],
-                      onChanged: (v) => setState(() => _category = v ?? 'RESIDENTIAL'),
+                    _buildFieldLabel(
+                      _transactionType == 'LAND' ? 'Land Category (3 Only) *' : 'Category *',
                     ),
+                    const SizedBox(height: 6),
+                    if (_transactionType == 'LAND')
+                      DropdownButtonFormField<String>(
+                        value: _landCategory,
+                        isExpanded: true,
+                        decoration: _inputDecoration(''),
+                        items: ZameenFormats.landClassifications
+                            .map((c) => DropdownMenuItem(value: c.value, child: Text(c.label)))
+                            .toList(),
+                        onChanged: (v) {
+                          final lc = v ?? 'COMMERCIAL';
+                          setState(() {
+                            _landCategory = lc;
+                            _subtype = lc == 'AGRICULTURE'
+                                ? 'AGRICULTURAL_LAND'
+                                : lc == 'RESIDENTIAL'
+                                    ? 'RESIDENTIAL_PLOT'
+                                    : 'COMMERCIAL_PLOT';
+                            _bedrooms = 0;
+                          });
+                        },
+                      )
+                    else
+                      DropdownButtonFormField<String>(
+                        value: _category == 'LAND' ? 'RESIDENTIAL' : _category,
+                        isExpanded: true,
+                        decoration: _inputDecoration(''),
+                        items: const [
+                          DropdownMenuItem(value: 'RESIDENTIAL', child: Text('Residential')),
+                          DropdownMenuItem(value: 'COMMERCIAL', child: Text('Commercial')),
+                        ],
+                        onChanged: (v) {
+                          final c = v ?? 'RESIDENTIAL';
+                          setState(() {
+                            _category = c;
+                            _subtype = c == 'COMMERCIAL' ? 'COMMERCIAL_SHOP' : 'FLAT';
+                          });
+                        },
+                      ),
                   ],
                 ),
               ),
@@ -1161,21 +1304,27 @@ class _PostPropertyScreenState extends State<PostPropertyScreen> {
                   children: [
                     _buildFieldLabel('Property Subtype *'),
                     const SizedBox(height: 6),
-                    DropdownButtonFormField<String>(
-                      value: _subtype,
-                      isExpanded: true,
-                      decoration: _inputDecoration(''),
-                      items: const [
-                        DropdownMenuItem(value: 'FLAT', child: Text('Flat / Apartment')),
-                        DropdownMenuItem(value: 'HOUSE_VILLA', child: Text('House / Villa')),
-                        DropdownMenuItem(value: 'PLOT', child: Text('Residential Plot')),
-                        DropdownMenuItem(value: 'COMMERCIAL_SHOP', child: Text('Commercial Shop')),
-                        DropdownMenuItem(value: 'COMMERCIAL_OFFICE', child: Text('Office Space')),
-                        DropdownMenuItem(value: 'PENTHOUSE', child: Text('Penthouse')),
-                        DropdownMenuItem(value: 'AGRICULTURAL_LAND', child: Text('Agri Land / Farm')),
-                        DropdownMenuItem(value: 'WAREHOUSE', child: Text('Warehouse / Godown')),
-                      ],
-                      onChanged: (v) => setState(() => _subtype = v ?? 'FLAT'),
+                    Builder(
+                      builder: (_) {
+                        final subtypes = ZameenFormats.propertyTypesForFilter(
+                          _transactionType == 'LAND' ? 'Land' : (_transactionType == 'RENT' ? 'Rent' : 'Buy'),
+                          _transactionType == 'LAND' ? _landCategory : _category,
+                        ).where((e) => e.value.isNotEmpty).toList();
+                        final safeSub = subtypes.any((s) => s.value == _subtype)
+                            ? _subtype
+                            : subtypes.first.value;
+                        return DropdownButtonFormField<String>(
+                          value: safeSub,
+                          isExpanded: true,
+                          decoration: _inputDecoration(''),
+                          items: subtypes
+                              .map((s) => DropdownMenuItem(value: s.value, child: Text(s.label)))
+                              .toList(),
+                          onChanged: (v) {
+                            if (v != null) setState(() => _subtype = v);
+                          },
+                        );
+                      },
                     ),
                   ],
                 ),
@@ -1723,6 +1872,36 @@ class _PostPropertyScreenState extends State<PostPropertyScreen> {
           ),
           const SizedBox(height: 16),
 
+          // Replace BHK selector with Square Feet Area Selector when Land is selected
+          if (_transactionType == 'LAND' || _category == 'LAND') ...[
+            _buildFieldLabel('Land Area (Square Feet Selector) *'),
+            const SizedBox(height: 6),
+            Text(
+              'BHK configuration is disabled for Land. Pick a preset or enter custom Sq.Ft above.',
+              style: GoogleFonts.inter(fontSize: 11, color: AppColors.secondaryText),
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: ['1500', '3000', '5000', '10000', '21780', '43560'].map((sq) {
+                final selected = _areaController.text.trim() == sq;
+                return ChoiceChip(
+                  label: Text('$sq Sq.Ft', style: const TextStyle(fontSize: 11.5)),
+                  selected: selected,
+                  selectedColor: AppColors.lightGreen,
+                  onSelected: (_) {
+                    setState(() {
+                      _areaController.text = sq;
+                      _plotAreaController.text = sq;
+                    });
+                    _autoCalculatePricePerSqFt();
+                  },
+                );
+              }).toList(),
+            ),
+            const SizedBox(height: 16),
+          ] else ...[
           // Bedrooms, Bathrooms, Balconies (3 Columns)
           Row(
             children: [
@@ -1825,6 +2004,7 @@ class _PostPropertyScreenState extends State<PostPropertyScreen> {
             ],
           ),
           const SizedBox(height: 16),
+          ],
 
           // Furnishing & Possession Status (2 Columns)
           Row(
@@ -2605,6 +2785,176 @@ class _PostPropertyScreenState extends State<PostPropertyScreen> {
 
         const SizedBox(height: 16),
 
+        // Mandatory Documents & Ownership Source Card (3 Required + 7-Day SLA)
+        Container(
+          padding: const EdgeInsets.all(18),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: AppColors.primaryGreen.withOpacity(0.35)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  const Icon(Icons.verified_user_outlined, size: 20, color: AppColors.primaryGreen),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Mandatory Verification Documents (3 Required) *',
+                      style: GoogleFonts.inter(fontSize: 14, fontWeight: FontWeight.bold, color: AppColors.primaryText),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: Colors.amber.shade50,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: Colors.amber.shade300),
+                ),
+                child: Text(
+                  '7-Day Mandatory Verification Period: Every property submitted undergoes a 7-day verification review before approval for listing.',
+                  style: GoogleFonts.inter(fontSize: 11, color: Colors.amber.shade900, fontWeight: FontWeight.w600),
+                ),
+              ),
+              const SizedBox(height: 12),
+
+              _buildFieldLabel('Property Ownership Source *'),
+              const SizedBox(height: 6),
+              DropdownButtonFormField<String>(
+                value: _propertySource,
+                isExpanded: true,
+                decoration: _inputDecoration(''),
+                items: ZameenFormats.propertySources
+                    .map((s) => DropdownMenuItem(value: s.value, child: Text(s.label)))
+                    .toList(),
+                onChanged: (v) {
+                  if (v != null) setState(() => _propertySource = v);
+                },
+              ),
+              if (_propertySource == 'EXTERNAL_SOURCE') ...[
+                const SizedBox(height: 10),
+                TextField(
+                  controller: _extSourceNameController,
+                  decoration: _inputDecoration('External Source / Broker / Partner Name'),
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _extSellerEntityController,
+                        decoration: _inputDecoration('Seller / Owner Entity'),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: TextField(
+                        controller: _extRefController,
+                        decoration: _inputDecoration('Purchase Ref No.'),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+              const SizedBox(height: 10),
+              TextField(
+                controller: _surveyNumberController,
+                decoration: _inputDecoration('Survey / Khasra / Gat Number (Optional)'),
+              ),
+              const SizedBox(height: 14),
+
+              ...ZameenFormats.mandatoryDocuments.map((docDef) {
+                final docUrl = _docUrls[docDef.key] ?? '';
+                final docName = _docFileNames[docDef.key] ?? '';
+                final isBusy = _uploadingDocKey == docDef.key;
+
+                return Container(
+                  margin: const EdgeInsets.only(bottom: 12),
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: docUrl.isNotEmpty ? AppColors.lightGreen.withOpacity(0.35) : AppColors.lightGrey,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                      color: docUrl.isNotEmpty ? AppColors.primaryGreen : AppColors.borderGrey,
+                    ),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(
+                            docUrl.isNotEmpty ? Icons.check_circle : Icons.upload_file,
+                            size: 16,
+                            color: docUrl.isNotEmpty ? AppColors.primaryGreen : AppColors.secondaryText,
+                          ),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              '${docDef.label} *',
+                              style: GoogleFonts.inter(fontSize: 12.5, fontWeight: FontWeight.bold),
+                            ),
+                          ),
+                          Text(
+                            docUrl.isNotEmpty ? 'Attached' : 'Required',
+                            style: GoogleFonts.inter(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.bold,
+                              color: docUrl.isNotEmpty ? AppColors.primaryGreen : AppColors.errorRed,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      Text(docDef.helper, style: GoogleFonts.inter(fontSize: 10.5, color: AppColors.secondaryText)),
+                      const SizedBox(height: 8),
+                      TextField(
+                        controller: _docNumberControllers[docDef.key],
+                        decoration: _inputDecoration(docDef.numberPlaceholder),
+                      ),
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              onPressed: isBusy ? null : () => _pickAndUploadMandatoryDoc(docDef.key, ImageSource.gallery),
+                              icon: const Icon(Icons.photo_library_outlined, size: 15),
+                              label: Text(isBusy ? 'Uploading...' : 'Gallery', style: const TextStyle(fontSize: 11.5)),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              onPressed: isBusy ? null : () => _pickAndUploadMandatoryDoc(docDef.key, ImageSource.camera),
+                              icon: const Icon(Icons.camera_alt_outlined, size: 15),
+                              label: const Text('Camera', style: TextStyle(fontSize: 11.5)),
+                            ),
+                          ),
+                        ],
+                      ),
+                      if (docName.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 6),
+                          child: Text(
+                            'File: $docName',
+                            style: GoogleFonts.inter(fontSize: 10.5, color: AppColors.primaryGreen, fontWeight: FontWeight.w600),
+                          ),
+                        ),
+                    ],
+                  ),
+                );
+              }),
+            ],
+          ),
+        ),
+
+        const SizedBox(height: 16),
+
         // Contact / Poster Details Card
         Container(
           padding: const EdgeInsets.all(18),
@@ -2815,8 +3165,21 @@ class _PostPropertyScreenState extends State<PostPropertyScreen> {
           _buildReviewRow('Super Built-up Area', '${_areaController.text.trim()} Sq.Ft'),
           if (_carpetAreaController.text.isNotEmpty)
             _buildReviewRow('Carpet Area', '${_carpetAreaController.text.trim()} Sq.Ft'),
-          _buildReviewRow('Category & Subtype', '$_category • $_subtype'),
-          _buildReviewRow('Configuration', '$_bedrooms BHK • $_bathrooms Baths • $_balconies Balconies'),
+          _buildReviewRow(
+            'Transaction & Category',
+            _transactionType == 'LAND'
+                ? 'LAND • $_landCategory Land ($_subtype)'
+                : '$_transactionType • $_category • $_subtype',
+          ),
+          _buildReviewRow(
+            'Ownership Source',
+            _propertySource == 'COMPANY_OWNED' ? 'Company-Owned Property' : 'External Source Property',
+          ),
+          if (_transactionType != 'LAND' && _category != 'LAND')
+            _buildReviewRow('Configuration', '$_bedrooms BHK • $_bathrooms Baths • $_balconies Balconies')
+          else
+            _buildReviewRow('Land Area', '${_areaController.text.trim()} Sq.Ft (BHK N/A)'),
+          _buildReviewRow('Mandatory Documents', 'Tax Receipt, Electricity Bill & Survey Card Attached (3/3)'),
           _buildReviewRow('Floor Level', 'Floor $_floor of $_totalFloors'),
           _buildReviewRow('Furnishing', _furnishing),
           _buildReviewRow('Possession Status', _possessionStatus == 'READY_TO_MOVE' ? 'Ready to Move' : 'Under Construction'),

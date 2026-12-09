@@ -6,9 +6,11 @@ const PERMISSIONS = {
   // Overview Dashboard
   DASHBOARD_VIEW: 'dashboard.view',
 
-  // Moderation
+  // Moderation & Document Verification
   MODERATION_VIEW: 'moderation.view',
   MODERATION_REVIEW: 'moderation.review', // approve / reject with feedback
+  DOCUMENTS_VIEW: 'documents.view',
+  DOCUMENTS_VERIFY: 'documents.verify',
 
   // Listings Management
   LISTINGS_VIEW: 'listings.view',
@@ -79,6 +81,8 @@ const PERMISSION_MODULES = [
     permissions: [
       { key: PERMISSIONS.MODERATION_VIEW, label: 'View Moderation Queue', desc: 'Can view submissions waiting for approval' },
       { key: PERMISSIONS.MODERATION_REVIEW, label: 'Approve & Reject Listings', desc: 'Can approve or reject submitted listings with reasons' },
+      { key: PERMISSIONS.DOCUMENTS_VIEW, label: 'View Document Verification Queue', desc: 'Inspect uploaded property tax receipts, electricity bills, and survey cards' },
+      { key: PERMISSIONS.DOCUMENTS_VERIFY, label: 'Verify Mandatory Property Documents', desc: 'Mark company-owned & external property documents verified/rejected within the 7-day SLA' },
     ],
   },
   {
