@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useState, useEffect } from 'react';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   UserCheck,
@@ -30,7 +30,9 @@ import PhotoUploader, { getFullImageUrl } from '../../components/common/PhotoUpl
 
 export const AgentsManagementPage = () => {
   const navigate = useNavigate();
+  const location = useLocation();
   const queryClient = useQueryClient();
+  const [highlightedAgentId, setHighlightedAgentId] = useState(null);
   const [search, setSearch] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
   const [editModalOpen, setEditModalOpen] = useState(false);
@@ -208,6 +210,29 @@ export const AgentsManagementPage = () => {
     );
   }) || [];
 
+  // Smooth scroll and highlight row when returning from details
+  useEffect(() => {
+    const targetAgentId = location.state?.scrollToAgentId;
+    if (!targetAgentId) return;
+
+    if (!isLoading && filteredAgents.length > 0) {
+      const timer = setTimeout(() => {
+        const element =
+          document.getElementById(`agent-${targetAgentId}`) ||
+          document.querySelector(`[data-agent-id="${targetAgentId}"]`);
+
+        if (element) {
+          element.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          setHighlightedAgentId(targetAgentId);
+          setTimeout(() => {
+            setHighlightedAgentId(null);
+          }, 3500);
+        }
+      }, 150);
+      return () => clearTimeout(timer);
+    }
+  }, [isLoading, filteredAgents, location.state]);
+
   const handleCreateSubmit = (e) => {
     e.preventDefault();
     createMutation.mutate(formData);
@@ -276,8 +301,14 @@ export const AgentsManagementPage = () => {
                   return (
                     <tr
                       key={agent._id}
+                      id={`agent-${agent._id}`}
+                      data-agent-id={agent._id}
                       onClick={() => navigate(`/agents/${agent._id}`)}
-                      className="hover:bg-slate-50/80 transition cursor-pointer group"
+                      className={`transition-all duration-300 cursor-pointer group ${
+                        highlightedAgentId === agent._id
+                          ? 'bg-teal-50/90 ring-2 ring-teal-500 shadow-md'
+                          : 'hover:bg-slate-50/80'
+                      }`}
                     >
                       {/* Agent Name & Agency */}
                       <td className="py-3 px-4">

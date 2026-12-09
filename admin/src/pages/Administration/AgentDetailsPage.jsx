@@ -346,7 +346,7 @@ export const AgentDetailsPage = () => {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-center space-x-3">
           <button
-            onClick={() => navigate('/agents')}
+            onClick={() => navigate('/agents', { state: { scrollToAgentId: agent._id } })}
             className="p-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 transition"
             title="Back to all agents"
           >

@@ -353,6 +353,18 @@ export const ContentManagementPage = () => {
                   <option value="hi">Hindi (hi - हिंदी)</option>
                 </select>
               </div>
+
+              <div className="sm:col-span-2">
+                <PhotoUploader
+                  value={formData.coverImage}
+                  onChange={(url) => setFormData((prev) => ({ ...prev, coverImage: url }))}
+                  folder="content"
+                  multiple={false}
+                  label="Featured / Cover Image"
+                  helperText="Upload landscape 16:9 banner image for article header, blog card, and social shares (JPG, PNG, WEBP up to 10MB)"
+                  aspect="video"
+                />
+              </div>
             </div>
 
             <div>

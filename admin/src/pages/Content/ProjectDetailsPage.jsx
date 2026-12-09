@@ -83,6 +83,15 @@ export const ProjectDetailsPage = () => {
     };
   }, [properties]);
 
+  const handleBackToProjects = () => {
+    navigate('/projects', {
+      state: {
+        scrollToProjectId: project?._id,
+        scrollToProjId: project?._id,
+      },
+    });
+  };
+
   if (isLoading) {
     return (
       <div className="p-8 space-y-4">
@@ -101,7 +110,7 @@ export const ProjectDetailsPage = () => {
           title="Project Not Found"
           description="The requested development project could not be located."
           actionText="Back to Projects"
-          onAction={() => navigate('/projects')}
+          onAction={handleBackToProjects}
         />
       </div>
     );
@@ -120,13 +129,14 @@ export const ProjectDetailsPage = () => {
       {/* Top Breadcrumb & Actions Bar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex items-center gap-2">
-          <Link
-            to="/projects"
+          <button
+            type="button"
+            onClick={handleBackToProjects}
             className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-white text-xs font-semibold flex items-center gap-1 transition"
           >
             <ArrowLeft size={14} />
             <span>Projects</span>
-          </Link>
+          </button>
           <span className="text-slate-300">/</span>
           <span className="text-xs font-bold text-slate-800 truncate max-w-xs sm:max-w-md">
             {project.name}

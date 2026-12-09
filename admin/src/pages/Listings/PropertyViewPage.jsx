@@ -1,6 +1,6 @@
-import React from 'react';
-import { useParams, useNavigate, Link } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
+import React, { useState } from 'react';
+import { useParams, useNavigate, useLocation, Link } from 'react-router-dom';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowLeft,
   Edit2,
@@ -14,9 +14,28 @@ import {
   FileCheck,
   ExternalLink,
   Flame,
+  ShieldCheck,
+  Check,
+  X,
+  UserCheck,
+  User,
+  Phone,
+  Shield,
+  Trash2,
 } from 'lucide-react';
 import apiClient from '../../api/client';
 import Badge from '../../components/common/Badge';
+import Modal from '../../components/common/Modal';
+import { toast } from '../../store/useToastStore';
+
+const REJECTION_PRESETS = [
+  'Missing or invalid MahaRERA registration number',
+  'Property 7/12 (Satbara) extract or title deed unverified',
+  'Watermarked or low quality photographs uploaded',
+  'Price or area deviates drastically from market rate',
+  'Duplicate listing already active on platform',
+  'Owner contact phone number unverified',
+];
 
 export const getFullImageUrl = (url) => {
   if (!url) return '';
@@ -42,6 +61,19 @@ const formatIndianPrice = (price) => {
 export const PropertyViewPage = () => {
   const { id } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
+  const queryClient = useQueryClient();
+
+  const fromModeration = location.state?.from === 'moderation';
+  const ticketId = location.state?.ticketId;
+
+  // Moderation Action State
+  const [approveModalOpen, setApproveModalOpen] = useState(false);
+  const [rejectModalOpen, setRejectModalOpen] = useState(false);
+  const [selectedAgentIds, setSelectedAgentIds] = useState([]);
+  const [approveReviewNotes, setApproveReviewNotes] = useState('Property documents and details verified.');
+  const [rejectionReason, setRejectionReason] = useState('');
+  const [reviewNotes, setReviewNotes] = useState('');
 
   const {
     data: property,
@@ -56,6 +88,188 @@ export const PropertyViewPage = () => {
     },
     enabled: !!id,
   });
+
+  // Fetch Available Certified Representatives (Agents & Builders)
+  const { data: repData } = useQuery({
+    queryKey: ['admin-representatives-available'],
+    queryFn: async () => {
+      try {
+        const res = await apiClient.get('/admin/representatives');
+        if (res.data?.data?.all) return res.data.data;
+      } catch (e) {}
+      const [agentsRes, buildersRes] = await Promise.all([
+        apiClient.get('/agents').catch(() => ({ data: { data: [] } })),
+        apiClient.get('/builders').catch(() => ({ data: { data: [] } })),
+      ]);
+      const agents = (agentsRes.data?.data || []).map((ag) => ({
+        _id: (ag.user?._id || ag.user || ag._id)?.toString(),
+        userId: (ag.user?._id || ag.user || ag._id)?.toString(),
+        profileId: ag._id?.toString(),
+        type: 'AGENT',
+        name: ag.user?.name || ag.name || ag.agencyName || 'Certified Agent',
+        organization: ag.agencyName || '',
+        phone: ag.user?.phone || ag.phone || '',
+        label: `[Agent] ${ag.user?.name || ag.name || 'Agent'}${ag.agencyName ? ` (${ag.agencyName})` : ''} • ${ag.user?.phone || ag.phone || ''}`,
+      }));
+      const builders = (buildersRes.data?.data || []).map((b) => ({
+        _id: (b.user?._id || b.user || b._id)?.toString(),
+        userId: (b.user?._id || b.user || b._id)?.toString(),
+        builderId: b._id?.toString(),
+        type: 'BUILDER',
+        name: b.contactPerson || b.name || 'Builder',
+        organization: b.name || '',
+        phone: b.contactPhone || b.phone || '',
+        label: `[Builder] ${b.name}${b.contactPerson && b.contactPerson !== b.name ? ` (${b.contactPerson})` : ''} • ${b.contactPhone || b.phone || ''}`,
+      }));
+      return { agents, builders, all: [...agents, ...builders] };
+    },
+  });
+
+  const representatives = repData?.all || [];
+  const agents = repData?.agents || [];
+  const builders = repData?.builders || [];
+
+  const getRepDetails = (repId) => {
+    const repStr = repId?.toString();
+    const repMatch = representatives.find((r) => r._id === repStr || r.userId === repStr || r.profileId === repStr || r.builderId === repStr);
+    if (repMatch) {
+      return {
+        id: repStr,
+        name: repMatch.name,
+        phone: repMatch.phone,
+        label: repMatch.type === 'BUILDER' ? `Builder • ${repMatch.organization || 'Registered Developer'}` : `Agent • ${repMatch.organization || 'Certified Broker'}`,
+      };
+    }
+    return {
+      id: repStr,
+      name: `Representative ${repStr ? repStr.slice(-6) : ''}`,
+      phone: '',
+      label: 'Partner',
+    };
+  };
+
+  const handleBackToModeration = () => {
+    const targetTab =
+      location.state?.tab ||
+      (property?.status === 'LIVE' || property?.status === 'APPROVED'
+        ? 'APPROVED'
+        : property?.status === 'REJECTED'
+        ? 'REJECTED'
+        : 'PENDING');
+
+    navigate('/moderation', {
+      state: {
+        scrollToTicketId: ticketId,
+        scrollToPropId: property?._id,
+        tab: targetTab,
+      },
+    });
+  };
+
+  const handleBackToListings = () => {
+    navigate('/listings', {
+      state: {
+        scrollToPropertyId: property?._id,
+        scrollToPropId: property?._id,
+        page: location.state?.page || 1,
+        search: location.state?.search || '',
+        statusFilter: location.state?.statusFilter || '',
+        purposeFilter: location.state?.purposeFilter || '',
+      },
+    });
+  };
+
+  // Approve Mutation with Agent Allocation
+  const approveMutation = useMutation({
+    mutationFn: async ({ notes, assignedAgents, assignedAgent }) => {
+      return apiClient.post(`/admin/moderation/${id}/approve`, {
+        reviewNotes: notes,
+        assignedAgents: assignedAgents || undefined,
+        assignedAgent: assignedAgent || (assignedAgents && assignedAgents[0]) || undefined,
+      });
+    },
+    onSuccess: () => {
+      toast.success('Listing approved and published live on the platform!');
+      queryClient.invalidateQueries(['admin-property-view', id]);
+      queryClient.invalidateQueries(['admin-moderation-queue']);
+      queryClient.invalidateQueries(['admin-dashboard-stats']);
+      setApproveModalOpen(false);
+      if (fromModeration) {
+        navigate('/moderation', {
+          state: {
+            scrollToTicketId: ticketId,
+            scrollToPropId: property?._id,
+            tab: 'APPROVED',
+          },
+        });
+      }
+    },
+    onError: (err) => {
+      toast.error(err.response?.data?.message || 'Failed to approve listing.');
+    },
+  });
+
+  // Reject Mutation
+  const rejectMutation = useMutation({
+    mutationFn: async ({ reason, notes }) => {
+      return apiClient.post(`/admin/moderation/${id}/reject`, {
+        rejectionReason: reason,
+        reviewNotes: notes,
+      });
+    },
+    onSuccess: () => {
+      toast.info('Listing rejected and notification sent to owner.');
+      queryClient.invalidateQueries(['admin-property-view', id]);
+      queryClient.invalidateQueries(['admin-moderation-queue']);
+      queryClient.invalidateQueries(['admin-dashboard-stats']);
+      setRejectModalOpen(false);
+      if (fromModeration) {
+        navigate('/moderation', {
+          state: {
+            scrollToTicketId: ticketId,
+            scrollToPropId: property?._id,
+            tab: 'REJECTED',
+          },
+        });
+      }
+    },
+    onError: (err) => {
+      toast.error(err.response?.data?.message || 'Failed to reject listing.');
+    },
+  });
+
+  const handleOpenApproveModal = () => {
+    const existingAgents = property?.assignedAgents?.map((a) => (a._id || a)?.toString()) || [];
+    const existingAgent = (property?.assignedAgent?._id || property?.assignedAgent)?.toString() || '';
+    let initial = existingAgents.length > 0 ? existingAgents : existingAgent ? [existingAgent] : [];
+    if (!initial.length && agents.length > 0) {
+      initial = [(agents[0].user?._id || agents[0].user || agents[0]._id)?.toString()];
+    }
+    setSelectedAgentIds(initial);
+    setApproveReviewNotes('Property documents and details verified.');
+    setApproveModalOpen(true);
+  };
+
+  const handleApproveSubmit = (e) => {
+    e.preventDefault();
+    approveMutation.mutate({
+      notes: approveReviewNotes.trim() || 'Verified by administrator.',
+      assignedAgents: selectedAgentIds,
+      assignedAgent: selectedAgentIds[0],
+    });
+  };
+
+  const handleRejectSubmit = (e) => {
+    e.preventDefault();
+    if (!rejectionReason.trim()) {
+      toast.error('Please select or specify a rejection reason.');
+      return;
+    }
+    rejectMutation.mutate({
+      reason: rejectionReason.trim(),
+      notes: reviewNotes.trim(),
+    });
+  };
 
   if (isLoading) {
     return (
@@ -74,12 +288,13 @@ export const PropertyViewPage = () => {
         <p className="text-xs text-slate-500 mt-1">
           {error?.response?.data?.message || 'Unable to retrieve property record.'}
         </p>
-        <Link
-          to="/listings"
+        <button
+          type="button"
+          onClick={handleBackToListings}
           className="mt-4 inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-teal-600 text-white text-xs font-semibold"
         >
           <ArrowLeft size={14} /> Back to Listings
-        </Link>
+        </button>
       </div>
     );
   }
@@ -104,26 +319,130 @@ export const PropertyViewPage = () => {
   return (
     <div className="w-full space-y-5 pb-20">
       {/* Top Action Bar */}
-      <div className="flex items-center justify-between gap-3 bg-white border border-slate-200 px-4 py-3 rounded-xl shadow-xs">
-        <button
-          type="button"
-          onClick={() => navigate('/listings')}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold transition"
-        >
-          <ArrowLeft size={14} />
-          <span>Back to Listings</span>
-        </button>
+      <div className="flex flex-wrap items-center justify-between gap-3 bg-white border border-slate-200 px-4 py-3 rounded-xl shadow-xs">
+        <div className="flex items-center gap-2">
+          {fromModeration ? (
+            <button
+              type="button"
+              onClick={handleBackToModeration}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-teal-200 bg-teal-50/60 hover:bg-teal-100 text-teal-800 text-xs font-semibold transition"
+            >
+              <ArrowLeft size={14} />
+              <span>Back to Moderation Queue</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={handleBackToListings}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold transition"
+            >
+              <ArrowLeft size={14} />
+              <span>Back to Listings</span>
+            </button>
+          )}
+
+          {fromModeration && (
+            <Link
+              to="/listings"
+              className="text-xs text-slate-500 hover:text-slate-800 transition pl-2 border-l border-slate-200"
+            >
+              Listings Directory
+            </Link>
+          )}
+        </div>
 
         <div className="flex items-center gap-2">
+          {property.status === 'PENDING_REVIEW' && (
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setRejectionReason('');
+                  setReviewNotes('');
+                  setRejectModalOpen(true);
+                }}
+                disabled={rejectMutation.isPending}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-rose-200 bg-white hover:bg-rose-50 text-rose-600 text-xs font-bold transition shadow-2xs"
+              >
+                <X size={14} />
+                <span>Reject</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleOpenApproveModal}
+                disabled={approveMutation.isPending}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold transition shadow-xs"
+              >
+                <Check size={14} />
+                <span>Approve & Allocate Agent</span>
+              </button>
+            </div>
+          )}
+
           <Link
             to={`/listings/edit/${property._id}`}
-            className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold transition shadow-xs"
+            state={location.state}
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold transition shadow-2xs"
           >
             <Edit2 size={13} />
             <span>Edit Property</span>
           </Link>
         </div>
       </div>
+
+      {/* Moderation Review Status Banner */}
+      {property.status === 'PENDING_REVIEW' ? (
+        <div className="bg-gradient-to-r from-amber-50 via-orange-50/60 to-amber-50 border-2 border-amber-300 rounded-xl p-4 sm:p-5 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="flex items-start gap-3.5">
+            <div className="w-10 h-10 rounded-xl bg-amber-500 text-white flex items-center justify-center flex-shrink-0 shadow-xs">
+              <ShieldCheck className="w-6 h-6" />
+            </div>
+            <div className="space-y-0.5">
+              <div className="flex items-center gap-2">
+                <span className="text-[10px] font-black uppercase tracking-wider text-amber-900 bg-amber-100 px-2 py-0.5 rounded border border-amber-300">
+                  Moderation Review Pending
+                </span>
+                {ticketId && (
+                  <span className="text-xs font-mono text-amber-800">
+                    Ticket Ref: #{ticketId.slice(-8)}
+                  </span>
+                )}
+              </div>
+              <h3 className="text-sm sm:text-base font-bold text-slate-900">
+                Awaiting Administrator Inspection & Verification
+              </h3>
+              <p className="text-xs text-slate-600">
+                Please thoroughly inspect property photos, pricing, MahaRERA status, 7/12 Satbara extract, and confidential seller mandate below before approving.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2.5 flex-shrink-0 pt-2 md:pt-0 border-t md:border-t-0 border-amber-200">
+            <button
+              type="button"
+              onClick={() => {
+                setRejectionReason('');
+                setReviewNotes('');
+                setRejectModalOpen(true);
+              }}
+              disabled={rejectMutation.isPending}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-white hover:bg-rose-50 text-rose-600 border border-rose-300 text-xs font-bold transition shadow-2xs disabled:opacity-50"
+            >
+              <X size={15} />
+              <span>Reject Listing</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleOpenApproveModal}
+              disabled={approveMutation.isPending}
+              className="inline-flex items-center gap-1.5 px-5 py-2 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold transition shadow-xs disabled:opacity-50"
+            >
+              <Check size={16} />
+              <span>Approve & Allocate Agent</span>
+            </button>
+          </div>
+        </div>
+      ) : null}
 
       {/* FORMAL PDF-STYLE DOCUMENT SHEET */}
       <div className="bg-white border border-slate-300 rounded-xl shadow-sm p-6 sm:p-10 space-y-8 font-sans text-slate-800">
@@ -596,6 +915,350 @@ export const PropertyViewPage = () => {
           <span>SYSTEM GENERATED • VERIFIED AUDIT TRAIL</span>
         </div>
       </div>
+
+      {/* Bottom Moderation Action Card */}
+      {property.status === 'PENDING_REVIEW' ? (
+        <div className="bg-gradient-to-r from-amber-50 via-orange-50/70 to-amber-50 border-2 border-amber-300 rounded-xl p-4 sm:p-5 shadow-sm flex flex-col sm:flex-row items-center justify-between gap-4">
+          <div className="flex items-center gap-3.5">
+            <div className="w-10 h-10 rounded-xl bg-amber-500 text-white flex items-center justify-center flex-shrink-0 shadow-xs">
+              <ShieldCheck className="w-6 h-6" />
+            </div>
+            <div>
+              <span className="text-xs sm:text-sm font-bold text-slate-900 block">
+                Inspection Complete? Take Moderation Action
+              </span>
+              <span className="text-[11px] text-slate-600">
+                Approve this listing to publish live on the platform with allocated representative, or reject with feedback to the owner.
+              </span>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2.5 w-full sm:w-auto justify-end flex-shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                setRejectionReason('');
+                setReviewNotes('');
+                setRejectModalOpen(true);
+              }}
+              disabled={rejectMutation.isPending}
+              className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-white hover:bg-rose-50 text-rose-600 border border-rose-300 text-xs font-bold transition shadow-2xs disabled:opacity-50"
+            >
+              <X size={15} />
+              <span>Reject Listing</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleOpenApproveModal}
+              disabled={approveMutation.isPending}
+              className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-5 py-2 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold transition shadow-xs disabled:opacity-50"
+            >
+              <Check size={16} />
+              <span>Approve & Allocate Agent</span>
+            </button>
+          </div>
+        </div>
+      ) : fromModeration ? (
+        <div className="bg-white border border-slate-200 rounded-xl p-4 flex items-center justify-between shadow-2xs">
+          <button
+            type="button"
+            onClick={handleBackToModeration}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-teal-200 bg-teal-50/70 hover:bg-teal-100 text-teal-800 text-xs font-bold transition shadow-2xs"
+          >
+            <ArrowLeft size={14} />
+            <span>Back to Moderation Queue</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleBackToListings}
+            className="text-xs text-slate-500 hover:text-slate-800 font-semibold transition"
+          >
+            Go to Listings Management &rarr;
+          </button>
+        </div>
+      ) : (
+        <div className="bg-white border border-slate-200 rounded-xl p-4 flex items-center justify-between shadow-2xs">
+          <button
+            type="button"
+            onClick={handleBackToListings}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-bold transition shadow-2xs"
+          >
+            <ArrowLeft size={14} />
+            <span>Back to Listings</span>
+          </button>
+
+          <Link
+            to={`/listings/edit/${property._id}`}
+            state={location.state}
+            className="text-xs text-teal-700 hover:text-teal-900 font-semibold transition flex items-center gap-1"
+          >
+            <Edit2 size={13} />
+            <span>Edit Property &rarr;</span>
+          </Link>
+        </div>
+      )}
+
+      {/* Approve & Allocate Agent Modal */}
+      {approveModalOpen && (
+        <Modal
+          isOpen={approveModalOpen}
+          onClose={() => setApproveModalOpen(false)}
+          title="Approve & Allocate Agent to Listing"
+          subtitle="Assign a verified broker or staff member to handle buyer calls & inquiries"
+          maxWidth="max-w-lg"
+        >
+          <form onSubmit={handleApproveSubmit} className="space-y-4 text-xs">
+            {/* Target Property Summary */}
+            <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-1">
+              <div className="flex items-center justify-between">
+                <span className="text-[10px] font-bold text-teal-800 uppercase tracking-wider">
+                  Target Property
+                </span>
+                <span className="font-bold text-slate-900 font-mono text-xs">
+                  {formatIndianPrice(property.price)}
+                </span>
+              </div>
+              <h4 className="font-bold text-slate-900 text-sm truncate">
+                {property.title}
+              </h4>
+              <div className="text-[11px] text-slate-500 flex items-center gap-2">
+                <span>{property.localityName || 'Nagpur'}</span>
+                <span>&bull;</span>
+                <span>{property.areaSqFt} Sq.Ft</span>
+                {property.bedrooms > 0 && (
+                  <>
+                    <span>&bull;</span>
+                    <span>{property.bedrooms} BHK</span>
+                  </>
+                )}
+              </div>
+            </div>
+
+            {/* Owner Privacy Shield Notice */}
+            <div className="p-3 bg-amber-50/90 border border-amber-200/90 rounded-xl text-amber-900">
+              <div className="flex items-center gap-2 font-bold text-xs mb-1 text-amber-950">
+                <UserCheck className="w-4 h-4 text-amber-700 flex-shrink-0" />
+                <span>Submitted by End-User (Owner Details Kept Private)</span>
+              </div>
+              <p className="text-[11px] text-amber-800 leading-relaxed">
+                Owner: <strong>{property.clientSellerDetails?.name || property.owner?.name || 'User'}</strong> (+91 {property.clientSellerDetails?.phone || property.owner?.phone || 'N/A'}).
+                The public website will <strong>NOT</strong> expose this user's phone number. All incoming buyer calls and WhatsApp inquiries will route directly to the allocated agent below.
+              </p>
+            </div>
+
+            {/* Agent / Staff Allocation Field (Multi-Rep Supported) */}
+            <div className="space-y-2">
+              <label className="block text-xs font-bold text-slate-700 flex items-center justify-between">
+                <span>Allocate Representatives (Agents / Staff) *</span>
+                <span className="text-[10px] text-teal-700 font-semibold font-mono">
+                  Primary shows on Public Marketplace
+                </span>
+              </label>
+
+              {/* Selected List */}
+              <div className="space-y-1.5">
+                {selectedAgentIds.map((repId, idx) => {
+                  const details = getRepDetails(repId);
+                  const isPrimary = idx === 0;
+                  return (
+                    <div
+                      key={repId}
+                      className={`p-2 rounded-lg flex items-center justify-between border ${
+                        isPrimary ? 'bg-teal-50/80 border-teal-300' : 'bg-slate-50 border-slate-200'
+                      }`}
+                    >
+                      <div className="flex items-center space-x-2 min-w-0">
+                        <span className="w-5 h-5 rounded-full bg-slate-200 text-slate-700 text-[10px] font-bold flex items-center justify-center flex-shrink-0">
+                          {idx + 1}
+                        </span>
+                        <div className="min-w-0">
+                          <span className="font-semibold text-slate-900 truncate block">{details.name}</span>
+                          <span className="text-[10px] text-slate-500">
+                            {details.label} {details.phone ? `• +91 ${details.phone}` : ''}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center space-x-1.5 flex-shrink-0">
+                        {isPrimary ? (
+                          <span className="text-[9px] font-bold text-teal-800 bg-teal-100 px-2 py-0.5 rounded">
+                            PRIMARY
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedAgentIds((prev) => [repId, ...prev.filter((id) => id !== repId)]);
+                            }}
+                            className="text-[10px] font-semibold text-teal-700 hover:text-teal-900 hover:underline"
+                          >
+                            Set Primary
+                          </button>
+                        )}
+                        {selectedAgentIds.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedAgentIds((prev) => prev.filter((id) => id !== repId));
+                            }}
+                            className="p-1 rounded text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Add Co-assigned Rep Dropdown */}
+              <div className="pt-1">
+                <select
+                  value=""
+                  onChange={(e) => {
+                    const newId = e.target.value;
+                    if (newId && !selectedAgentIds.includes(newId)) {
+                      setSelectedAgentIds((prev) => [...prev, newId]);
+                    }
+                  }}
+                  className="w-full p-2 rounded-lg border border-slate-300 text-xs bg-slate-50 focus:bg-white focus:border-teal-600 outline-none"
+                >
+                  <option value="">-- Add another representative (Agent or Builder) --</option>
+                  {agents.length > 0 && (
+                    <optgroup label="🏢 Certified Real Estate Agents">
+                      {agents
+                        .filter((agent) => !selectedAgentIds.includes(agent._id))
+                        .map((agent) => (
+                          <option key={agent._id} value={agent._id}>
+                            {agent.label}
+                          </option>
+                        ))}
+                    </optgroup>
+                  )}
+                  {builders.length > 0 && (
+                    <optgroup label="🏗️ Registered Builders & Developers">
+                      {builders
+                        .filter((builder) => !selectedAgentIds.includes(builder._id))
+                        .map((builder) => (
+                          <option key={builder._id} value={builder._id}>
+                            {builder.label}
+                          </option>
+                        ))}
+                    </optgroup>
+                  )}
+                </select>
+              </div>
+            </div>
+
+            {/* Review Notes */}
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Moderation Verification Notes
+              </label>
+              <input
+                type="text"
+                value={approveReviewNotes}
+                onChange={(e) => setApproveReviewNotes(e.target.value)}
+                className="w-full p-2 rounded-lg border border-slate-200 text-xs font-medium focus:outline-none focus:border-teal-600"
+                placeholder="e.g. 7/12 extract verified, documents compliant."
+              />
+            </div>
+
+            {/* Action Buttons */}
+            <div className="flex items-center justify-end space-x-2 pt-3 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => setApproveModalOpen(false)}
+                className="py-2 px-3 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 font-semibold"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={approveMutation.isPending || selectedAgentIds.length === 0}
+                className="py-2 px-4 rounded-lg bg-teal-600 hover:bg-teal-700 text-white font-bold flex items-center gap-1.5 shadow-xs disabled:opacity-50"
+              >
+                {approveMutation.isPending ? (
+                  <span>Publishing Listing...</span>
+                ) : (
+                  <>
+                    <Check className="w-4 h-4" />
+                    <span>Approve & Publish Live</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
+
+      {/* Reject Listing Modal */}
+      {rejectModalOpen && (
+        <Modal
+          isOpen={rejectModalOpen}
+          onClose={() => setRejectModalOpen(false)}
+          title="Reject Listing"
+          subtitle={`Property: ${property.title || 'Listing'}`}
+          maxWidth="max-w-md"
+        >
+          <form onSubmit={handleRejectSubmit} className="space-y-4">
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                Select Reason *
+              </label>
+              <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
+                {REJECTION_PRESETS.map((preset, idx) => (
+                  <label
+                    key={idx}
+                    className="flex items-start space-x-2 p-2 rounded-lg border border-slate-200 hover:bg-slate-50 cursor-pointer text-xs"
+                  >
+                    <input
+                      type="radio"
+                      name="rejectionPreset"
+                      checked={rejectionReason === preset}
+                      onChange={() => setRejectionReason(preset)}
+                      className="mt-0.5 text-teal-600 focus:ring-teal-500"
+                    />
+                    <span className="text-slate-700">{preset}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Custom Reason / Notes
+              </label>
+              <textarea
+                rows={2}
+                value={rejectionReason}
+                onChange={(e) => setRejectionReason(e.target.value)}
+                placeholder="Specify rejection details..."
+                className="w-full p-2.5 rounded-lg border border-slate-200 text-xs font-medium outline-none focus:border-slate-400"
+              />
+            </div>
+
+            <div className="flex items-center justify-end space-x-2 pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => setRejectModalOpen(false)}
+                className="py-1.5 px-3 rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50 text-xs font-medium"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={rejectMutation.isPending || !rejectionReason.trim()}
+                className="py-1.5 px-3.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold shadow-xs disabled:opacity-50"
+              >
+                {rejectMutation.isPending ? 'Rejecting...' : 'Confirm Reject'}
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
     </div>
   );
 };

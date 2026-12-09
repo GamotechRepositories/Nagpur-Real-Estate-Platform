@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useState, useEffect } from 'react';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Building2,
@@ -33,7 +33,9 @@ import PhotoUploader, { getFullImageUrl } from '../../components/common/PhotoUpl
 
 export const BuildersManagementPage = () => {
   const navigate = useNavigate();
+  const location = useLocation();
   const queryClient = useQueryClient();
+  const [highlightedBuilderId, setHighlightedBuilderId] = useState(null);
   const [search, setSearch] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
   const [editModalOpen, setEditModalOpen] = useState(false);
@@ -226,6 +228,29 @@ export const BuildersManagementPage = () => {
     );
   });
 
+  // Smooth scroll and highlight row when returning from details
+  useEffect(() => {
+    const targetBuilderId = location.state?.scrollToBuilderId;
+    if (!targetBuilderId) return;
+
+    if (!isLoading && filteredBuilders.length > 0) {
+      const timer = setTimeout(() => {
+        const element =
+          document.getElementById(`builder-${targetBuilderId}`) ||
+          document.querySelector(`[data-builder-id="${targetBuilderId}"]`);
+
+        if (element) {
+          element.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          setHighlightedBuilderId(targetBuilderId);
+          setTimeout(() => {
+            setHighlightedBuilderId(null);
+          }, 3500);
+        }
+      }, 150);
+      return () => clearTimeout(timer);
+    }
+  }, [isLoading, filteredBuilders, location.state]);
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -312,8 +337,14 @@ export const BuildersManagementPage = () => {
                   return (
                     <tr
                       key={builder._id}
+                      id={`builder-${builder._id}`}
+                      data-builder-id={builder._id}
                       onClick={() => navigate(`/builders/${builder._id}`)}
-                      className="hover:bg-slate-50/80 transition cursor-pointer group"
+                      className={`transition-all duration-300 cursor-pointer group ${
+                        highlightedBuilderId === builder._id
+                          ? 'bg-teal-50/90 ring-2 ring-teal-500 shadow-md'
+                          : 'hover:bg-slate-50/80'
+                      }`}
                     >
                       {/* Developer / Company Name */}
                       <td className="py-3 px-4">

@@ -328,6 +328,31 @@ export const PhotoUploader = ({
                 <span className="text-[11px] font-semibold">Add More</span>
               </button>
             )}
+
+            {/* Single mode action buttons below preview */}
+            {!multiple && imageList.length > 0 && (
+              <div className="flex items-center gap-2 pt-1.5">
+                <button
+                  type="button"
+                  onClick={() => !isUploading && fileInputRef.current?.click()}
+                  disabled={isUploading}
+                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-teal-50 hover:bg-teal-100 text-teal-700 border border-teal-200 text-xs font-semibold transition cursor-pointer"
+                >
+                  <UploadCloud className="w-3.5 h-3.5 text-teal-600" />
+                  <span>{isUploading ? 'Uploading...' : 'Change Image'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleRemove(0)}
+                  disabled={isUploading}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 text-xs font-semibold transition cursor-pointer"
+                  title="Remove image"
+                >
+                  <X className="w-3.5 h-3.5" />
+                  <span>Remove</span>
+                </button>
+              </div>
+            )}
           </div>
         )
       )}

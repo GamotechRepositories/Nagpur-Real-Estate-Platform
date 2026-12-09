@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   ShieldCheck,
@@ -33,13 +34,24 @@ const REJECTION_PRESETS = [
 ];
 
 export const ModerationQueuePage = () => {
+  const navigate = useNavigate();
+  const location = useLocation();
   const queryClient = useQueryClient();
-  const [activeTab, setActiveTab] = useState('PENDING'); // PENDING | APPROVED | REJECTED
+
+  const [activeTab, setActiveTab] = useState(location.state?.tab || 'PENDING'); // PENDING | APPROVED | REJECTED
+  const [highlightedTicketId, setHighlightedTicketId] = useState(null);
   const [selectedTicket, setSelectedTicket] = useState(null);
   const [rejectModalOpen, setRejectModalOpen] = useState(false);
   const [ticketToReject, setTicketToReject] = useState(null);
   const [rejectionReason, setRejectionReason] = useState('');
   const [reviewNotes, setReviewNotes] = useState('');
+
+  // Sync tab if state changes
+  useEffect(() => {
+    if (location.state?.tab && location.state.tab !== activeTab) {
+      setActiveTab(location.state.tab);
+    }
+  }, [location.state?.tab]);
 
   // Approve & Agent Allocation State
   const [approveModalOpen, setApproveModalOpen] = useState(false);
@@ -57,6 +69,31 @@ export const ModerationQueuePage = () => {
   });
 
   const tickets = response || [];
+
+  // Smooth scroll and highlight row when returning from Property Dossier
+  useEffect(() => {
+    const targetTicketId = location.state?.scrollToTicketId;
+    const targetPropId = location.state?.scrollToPropId;
+    if (!targetTicketId && !targetPropId) return;
+
+    if (!isLoading && tickets.length > 0) {
+      const timer = setTimeout(() => {
+        const element =
+          (targetTicketId && document.getElementById(`ticket-${targetTicketId}`)) ||
+          (targetPropId && document.querySelector(`[data-prop-id="${targetPropId}"]`));
+
+        if (element) {
+          element.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          const matchId = targetTicketId || targetPropId;
+          setHighlightedTicketId(matchId);
+          setTimeout(() => {
+            setHighlightedTicketId(null);
+          }, 3500);
+        }
+      }, 150);
+      return () => clearTimeout(timer);
+    }
+  }, [isLoading, tickets, location.state]);
 
   // Fetch Available Certified Representatives (Agents & Builders)
   const { data: repData } = useQuery({
@@ -164,9 +201,7 @@ export const ModerationQueuePage = () => {
     const existingAgent = (ticket.property?.assignedAgent?._id || ticket.property?.assignedAgent)?.toString() || '';
     let initial = existingAgents.length > 0 ? existingAgents : existingAgent ? [existingAgent] : [];
     if (!initial.length) {
-      const defaultAgent =
-        (agents.length > 0 ? (agents[0].user?._id || agents[0].user)?.toString() : '') ||
-        (staffMembers.length > 0 ? staffMembers[0]._id?.toString() : '');
+      const defaultAgent = agents.length > 0 ? (agents[0].user?._id || agents[0].user || agents[0]._id)?.toString() : '';
       if (defaultAgent) initial = [defaultAgent];
     }
 
@@ -245,21 +280,50 @@ export const ModerationQueuePage = () => {
           {tickets.map((ticket) => {
             const prop = ticket.property || {};
             const owner = prop.owner || {};
+            const propId = prop._id || prop.id || (typeof ticket.property === 'string' ? ticket.property : null);
+            const handleInspect = () => {
+              if (propId) {
+                navigate(`/listings/view/${propId}`, {
+                  state: {
+                    from: 'moderation',
+                    ticketId: ticket._id,
+                    propId: propId,
+                    tab: activeTab,
+                  },
+                });
+              } else {
+                setSelectedTicket(ticket);
+              }
+            };
+
+            const isHighlighted =
+              highlightedTicketId === ticket._id ||
+              (propId && highlightedTicketId === propId);
 
             return (
               <div
                 key={ticket._id}
-                className="bg-white rounded-xl p-4 sm:p-5 border border-slate-200 shadow-xs hover:border-slate-300 transition-colors flex flex-col lg:flex-row gap-4 justify-between"
+                id={`ticket-${ticket._id}`}
+                data-prop-id={propId}
+                className={`rounded-xl p-4 sm:p-5 border transition-all duration-300 flex flex-col lg:flex-row gap-4 justify-between ${
+                  isHighlighted
+                    ? 'bg-teal-50/50 border-teal-400 ring-2 ring-teal-500 shadow-md'
+                    : 'bg-white border-slate-200 shadow-xs hover:border-slate-300'
+                }`}
               >
                 {/* Left: Thumbnail & Details */}
                 <div className="flex flex-col sm:flex-row gap-4 flex-1 min-w-0">
                   {/* Thumbnail */}
-                  <div className="w-full sm:w-36 h-28 rounded-lg bg-slate-100 border border-slate-200 overflow-hidden flex-shrink-0 relative">
+                  <div
+                    onClick={handleInspect}
+                    className="w-full sm:w-36 h-28 rounded-lg bg-slate-100 border border-slate-200 overflow-hidden flex-shrink-0 relative cursor-pointer hover:opacity-90 transition-opacity group"
+                    title="Click to view full property dossier"
+                  >
                     {prop.coverImage || prop.images?.[0]?.url ? (
                       <img
                         src={prop.coverImage || prop.images[0].url}
                         alt={prop.title}
-                        className="w-full h-full object-cover"
+                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
                       />
                     ) : (
                       <div className="w-full h-full flex items-center justify-center text-slate-400">
@@ -280,7 +344,11 @@ export const ModerationQueuePage = () => {
                       </span>
                     </div>
 
-                    <h3 className="text-sm sm:text-base font-bold text-slate-900 truncate">
+                    <h3
+                      onClick={handleInspect}
+                      className="text-sm sm:text-base font-bold text-slate-900 truncate cursor-pointer hover:text-teal-700 hover:underline transition-colors"
+                      title="Click to view full property dossier"
+                    >
                       {prop.title || 'Untitled Property'}
                     </h3>
 
@@ -330,10 +398,11 @@ export const ModerationQueuePage = () => {
                 {/* Right: Actions */}
                 <div className="flex lg:flex-col items-center justify-end gap-2 border-t lg:border-t-0 lg:border-l border-slate-100 pt-3 lg:pt-0 lg:pl-4 min-w-[140px]">
                   <button
-                    onClick={() => setSelectedTicket(ticket)}
-                    className="flex-1 lg:w-full inline-flex items-center justify-center space-x-1 py-1.5 px-3 rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50 text-xs font-medium transition-colors"
+                    onClick={handleInspect}
+                    className="flex-1 lg:w-full inline-flex items-center justify-center space-x-1.5 py-1.5 px-3 rounded-lg border border-teal-200 bg-teal-50/50 text-teal-800 hover:bg-teal-100 text-xs font-semibold shadow-2xs transition-colors"
+                    title="Open full detailed property dossier"
                   >
-                    <Eye className="w-3.5 h-3.5 text-slate-500" />
+                    <Eye className="w-3.5 h-3.5 text-teal-700" />
                     <span>Inspect</span>
                   </button>
 
@@ -460,31 +529,46 @@ export const ModerationQueuePage = () => {
             </div>
 
             {/* Action buttons inside modal */}
-            {selectedTicket.status === 'PENDING' && (
-              <div className="flex items-center justify-end space-x-2 pt-3 border-t border-slate-100">
-                <button
-                  type="button"
-                  onClick={() => {
-                    handleOpenReject(selectedTicket);
-                  }}
-                  className="py-1.5 px-3 rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50 text-xs font-semibold"
-                >
-                  Reject
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const t = selectedTicket;
-                    setSelectedTicket(null);
-                    handleOpenApprove(t);
-                  }}
-                  disabled={approveMutation.isPending}
-                  className="py-1.5 px-3.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold shadow-xs"
-                >
-                  Approve & Allocate Agent
-                </button>
-              </div>
-            )}
+            <div className="flex items-center justify-between pt-3 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => {
+                  const propId = selectedTicket.property?._id || selectedTicket.property;
+                  setSelectedTicket(null);
+                  if (propId) navigate(`/listings/view/${propId}`, { state: { from: 'moderation', ticketId: selectedTicket._id, propId, tab: activeTab } });
+                }}
+                className="py-1.5 px-3 rounded-lg border border-teal-300 bg-teal-50 text-teal-800 hover:bg-teal-100 text-xs font-semibold flex items-center gap-1.5"
+              >
+                <Eye className="w-3.5 h-3.5" />
+                <span>Open Full Property Dossier</span>
+              </button>
+
+              {selectedTicket.status === 'PENDING' && (
+                <div className="flex items-center space-x-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      handleOpenReject(selectedTicket);
+                    }}
+                    className="py-1.5 px-3 rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50 text-xs font-semibold"
+                  >
+                    Reject
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const t = selectedTicket;
+                      setSelectedTicket(null);
+                      handleOpenApprove(t);
+                    }}
+                    disabled={approveMutation.isPending}
+                    className="py-1.5 px-3.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold shadow-xs"
+                  >
+                    Approve & Allocate Agent
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
         </Modal>
       )}
@@ -673,7 +757,7 @@ export const ModerationQueuePage = () => {
               </button>
               <button
                 type="submit"
-                disabled={approveMutation.isPending || !selectedAgentId}
+                disabled={approveMutation.isPending || selectedAgentIds.length === 0}
                 className="py-2 px-4 rounded-lg bg-teal-600 hover:bg-teal-700 text-white font-bold flex items-center gap-1.5 shadow-xs disabled:opacity-50"
               >
                 {approveMutation.isPending ? (

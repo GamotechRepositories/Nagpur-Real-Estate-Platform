@@ -1,6 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import {
   Building2,
   Star,
@@ -34,16 +34,37 @@ import { formatIndianPrice, formatDate } from '../../utils/formatters';
 
 export const ListingsManagementPage = () => {
   const queryClient = useQueryClient();
-  const [searchInput, setSearchInput] = useState('');
-  const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState('');
-  const [purposeFilter, setPurposeFilter] = useState('');
-  const [page, setPage] = useState(1);
+  const location = useLocation();
+  const [highlightedPropId, setHighlightedPropId] = useState(null);
+  const [searchInput, setSearchInput] = useState(location.state?.search || '');
+  const [search, setSearch] = useState(location.state?.search || '');
+  const [statusFilter, setStatusFilter] = useState(location.state?.statusFilter || '');
+  const [purposeFilter, setPurposeFilter] = useState(location.state?.purposeFilter || '');
+  const [page, setPage] = useState(location.state?.page || 1);
   const [inspectProperty, setInspectProperty] = useState(null);
   const [isEditingReps, setIsEditingReps] = useState(false);
   const [selectedRepIds, setSelectedRepIds] = useState([]);
   const [deleteModal, setDeleteModal] = useState({ isOpen: false, item: null });
   const [alertModal, setAlertModal] = useState({ isOpen: false, title: 'Notice', message: '' });
+
+  const isFirstSearchRender = useRef(true);
+
+  // Sync state if returned from View or Edit
+  useEffect(() => {
+    if (location.state?.page && location.state.page !== page) {
+      setPage(location.state.page);
+    }
+    if (location.state?.statusFilter !== undefined && location.state.statusFilter !== statusFilter) {
+      setStatusFilter(location.state.statusFilter);
+    }
+    if (location.state?.purposeFilter !== undefined && location.state.purposeFilter !== purposeFilter) {
+      setPurposeFilter(location.state.purposeFilter);
+    }
+    if (location.state?.search !== undefined && location.state.search !== search) {
+      setSearch(location.state.search);
+      setSearchInput(location.state.search);
+    }
+  }, [location.state?.page, location.state?.statusFilter, location.state?.purposeFilter, location.state?.search]);
 
   // Fetch Available Certified Agents for Allocation
   const { data: agents = [] } = useQuery({
@@ -158,6 +179,10 @@ export const ListingsManagementPage = () => {
 
   // 300ms Debounce search to prevent excessive API calls
   useEffect(() => {
+    if (isFirstSearchRender.current) {
+      isFirstSearchRender.current = false;
+      return;
+    }
     const handler = setTimeout(() => {
       setSearch(searchInput);
       setPage(1);
@@ -183,6 +208,29 @@ export const ListingsManagementPage = () => {
 
   const listings = response?.data || [];
   const meta = response?.meta || { totalPages: 1, totalCount: 0, page: 1 };
+
+  // Smooth scroll and highlight row when returning from View or Edit
+  useEffect(() => {
+    const targetPropId = location.state?.scrollToPropertyId || location.state?.scrollToPropId;
+    if (!targetPropId) return;
+
+    if (!isLoading && listings.length > 0) {
+      const timer = setTimeout(() => {
+        const element =
+          document.getElementById(`property-${targetPropId}`) ||
+          document.querySelector(`[data-property-id="${targetPropId}"]`);
+
+        if (element) {
+          element.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          setHighlightedPropId(targetPropId);
+          setTimeout(() => {
+            setHighlightedPropId(null);
+          }, 3500);
+        }
+      }, 150);
+      return () => clearTimeout(timer);
+    }
+  }, [isLoading, listings, location.state]);
 
   // Badges Toggle Mutation
   const toggleBadgesMutation = useMutation({
@@ -321,11 +369,25 @@ export const ListingsManagementPage = () => {
                 ))
               ) : listings.length > 0 ? (
                 listings.map((prop) => (
-                  <tr key={prop._id} className="hover:bg-slate-50/70 transition-colors">
+                  <tr
+                    key={prop._id}
+                    id={`property-${prop._id}`}
+                    data-property-id={prop._id}
+                    className={`transition-all duration-300 ${
+                      highlightedPropId === prop._id
+                        ? 'bg-teal-50/90 ring-2 ring-teal-500 shadow-md'
+                        : 'hover:bg-slate-50/70'
+                    }`}
+                  >
                     {/* Property Thumbnail & Title */}
                     <td className="py-2.5 px-3 sm:px-4">
                       <div className="flex items-center space-x-3">
-                        <div className="w-10 h-10 rounded-lg bg-slate-100 overflow-hidden flex-shrink-0 border border-slate-200">
+                        <Link
+                          to={`/listings/view/${prop._id}`}
+                          state={{ page, search: searchInput, statusFilter, purposeFilter, from: 'listings' }}
+                          className="w-10 h-10 rounded-lg bg-slate-100 overflow-hidden flex-shrink-0 border border-slate-200 block hover:opacity-90 transition"
+                          title="View Property Details"
+                        >
                           {prop.coverImage || prop.images?.[0]?.url ? (
                             <img
                               src={prop.coverImage || prop.images[0].url}
@@ -338,10 +400,11 @@ export const ListingsManagementPage = () => {
                               No pic
                             </div>
                           )}
-                        </div>
+                        </Link>
                         <div className="min-w-0 max-w-xs">
                           <Link
                             to={`/listings/view/${prop._id}`}
+                            state={{ page, search: searchInput, statusFilter, purposeFilter, from: 'listings' }}
                             className="font-semibold text-slate-900 truncate hover:text-teal-700 block transition"
                             title="View Property Details"
                           >
@@ -480,6 +543,7 @@ export const ListingsManagementPage = () => {
                       <div className="flex items-center justify-end space-x-1">
                         <Link
                           to={`/listings/view/${prop._id}`}
+                          state={{ page, search: searchInput, statusFilter, purposeFilter, from: 'listings' }}
                           className="p-1 rounded hover:bg-slate-100 text-slate-600 hover:text-slate-900 transition"
                           title="View Details"
                         >
@@ -488,6 +552,7 @@ export const ListingsManagementPage = () => {
 
                         <Link
                           to={`/listings/edit/${prop._id}`}
+                          state={{ page, search: searchInput, statusFilter, purposeFilter, from: 'listings' }}
                           className="p-1 rounded hover:bg-teal-50 text-slate-500 hover:text-teal-700 transition"
                           title="Edit Listing"
                         >

@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { useParams, useNavigate, Link } from 'react-router-dom';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { useParams, useNavigate, useLocation, Link } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Building2,
@@ -125,7 +125,25 @@ const SUITABLE_FOR_OPTIONS = [
 export const PropertyEditPage = () => {
   const { id } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
   const queryClient = useQueryClient();
+
+  const handleBackToListings = () => {
+    if (location.state?.returnUrl) {
+      navigate(location.state.returnUrl, { state: location.state });
+      return;
+    }
+    navigate('/listings', {
+      state: {
+        scrollToPropertyId: id,
+        scrollToPropId: id,
+        page: location.state?.page || 1,
+        search: location.state?.search || '',
+        statusFilter: location.state?.statusFilter || '',
+        purposeFilter: location.state?.purposeFilter || '',
+      },
+    });
+  };
 
   // Modal feedback state
   const [modalState, setModalState] = useState({
@@ -678,12 +696,13 @@ export const PropertyEditPage = () => {
         <p className="text-xs text-slate-500 mt-1">
           {propError?.response?.data?.message || 'The property listing you are trying to edit does not exist.'}
         </p>
-        <Link
-          to="/listings"
+        <button
+          type="button"
+          onClick={handleBackToListings}
           className="mt-4 inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-teal-600 text-white text-xs font-semibold"
         >
           <ArrowLeft size={14} /> Back to Listings
-        </Link>
+        </button>
       </div>
     );
   }
@@ -698,7 +717,7 @@ export const PropertyEditPage = () => {
         <div className="flex items-start gap-3">
           <button
             type="button"
-            onClick={() => navigate('/listings')}
+            onClick={handleBackToListings}
             className="p-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 transition"
             title="Back to Listings"
           >
@@ -2345,7 +2364,7 @@ export const PropertyEditPage = () => {
         <div className="flex items-center justify-between pt-4 border-t border-slate-200">
           <button
             type="button"
-            onClick={() => navigate('/listings')}
+            onClick={handleBackToListings}
             className="px-4 py-2 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold"
           >
             Cancel / Back to Listings
@@ -2368,7 +2387,7 @@ export const PropertyEditPage = () => {
         onConfirm={() => {
           setModalState((prev) => ({ ...prev, isOpen: false }));
           if (modalState.type === 'success') {
-            navigate('/listings');
+            handleBackToListings();
           }
         }}
         title={modalState.title}

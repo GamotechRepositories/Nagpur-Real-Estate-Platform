@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import {
   Compass,
   Plus,
@@ -24,7 +24,9 @@ import { formatIndianPrice } from '../../utils/formatters';
 
 export const ProjectsManagementPage = () => {
   const navigate = useNavigate();
+  const location = useLocation();
   const queryClient = useQueryClient();
+  const [highlightedProjId, setHighlightedProjId] = useState(null);
   const [search, setSearch] = useState('');
   const [deleteModal, setDeleteModal] = useState({ isOpen: false, item: null });
 
@@ -48,6 +50,29 @@ export const ProjectsManagementPage = () => {
       p.builderName?.toLowerCase().includes(q)
     );
   });
+
+  // Smooth scroll and highlight row when returning from details
+  useEffect(() => {
+    const targetProjId = location.state?.scrollToProjectId || location.state?.scrollToProjId;
+    if (!targetProjId) return;
+
+    if (!isLoading && filteredProjects.length > 0) {
+      const timer = setTimeout(() => {
+        const element =
+          document.getElementById(`project-${targetProjId}`) ||
+          document.querySelector(`[data-project-id="${targetProjId}"]`);
+
+        if (element) {
+          element.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          setHighlightedProjId(targetProjId);
+          setTimeout(() => {
+            setHighlightedProjId(null);
+          }, 3500);
+        }
+      }, 150);
+      return () => clearTimeout(timer);
+    }
+  }, [isLoading, filteredProjects, location.state]);
 
   const deleteMutation = useMutation({
     mutationFn: async (id) => {
@@ -130,8 +155,14 @@ export const ProjectsManagementPage = () => {
                   return (
                     <tr
                       key={proj._id}
+                      id={`project-${proj._id}`}
+                      data-project-id={proj._id}
                       onClick={() => navigate(`/projects/${proj._id}`)}
-                      className="hover:bg-slate-50/80 transition-colors group cursor-pointer"
+                      className={`transition-all duration-300 group cursor-pointer ${
+                        highlightedProjId === proj._id
+                          ? 'bg-teal-50/90 ring-2 ring-teal-500 shadow-md'
+                          : 'hover:bg-slate-50/80'
+                      }`}
                     >
                       {/* Project Image, Name, Locality */}
                       <td className="py-3.5 px-4">

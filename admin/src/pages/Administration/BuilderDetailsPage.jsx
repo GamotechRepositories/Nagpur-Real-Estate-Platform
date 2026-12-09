@@ -270,10 +270,14 @@ export const BuilderDetailsPage = () => {
       {/* Breadcrumb & Navigation */}
       <div className="flex items-center justify-between">
         <div className="flex items-center space-x-2 text-xs text-slate-500 font-medium">
-          <Link to="/builders" className="hover:text-teal-700 flex items-center gap-1 transition">
+          <button
+            type="button"
+            onClick={() => navigate('/builders', { state: { scrollToBuilderId: builder._id } })}
+            className="hover:text-teal-700 flex items-center gap-1 transition cursor-pointer"
+          >
             <ArrowLeft className="w-3.5 h-3.5" />
             <span>Builders</span>
-          </Link>
+          </button>
           <span>/</span>
           <span className="text-slate-800 font-semibold">{builder.name}</span>
         </div>
