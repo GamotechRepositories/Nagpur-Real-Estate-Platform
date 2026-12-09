@@ -808,14 +808,14 @@ class _HomeScreenState extends State<HomeScreen> {
           const SizedBox(height: 12),
           if (prov.isLoading && list.isEmpty)
             SizedBox(
-              height: 285,
+              height: 300,
               child: ListView.separated(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 scrollDirection: Axis.horizontal,
                 itemCount: 2,
                 separatorBuilder: (_, __) => const SizedBox(width: 14),
                 itemBuilder: (_, __) => Container(
-                  width: 275,
+                  width: 280,
                   decoration: BoxDecoration(
                     color: const Color(0xFFF1F5F9),
                     borderRadius: BorderRadius.circular(12),
@@ -829,7 +829,7 @@ class _HomeScreenState extends State<HomeScreen> {
             )
           else
             SizedBox(
-              height: 285,
+              height: 300,
               child: ListView.separated(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 scrollDirection: Axis.horizontal,
@@ -847,7 +847,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     );
                   },
                   child: Container(
-                    width: 275,
+                    width: 280,
                     decoration: BoxDecoration(
                       color: Colors.white,
                       borderRadius: BorderRadius.circular(12),
@@ -940,6 +940,48 @@ class _HomeScreenState extends State<HomeScreen> {
                                   ),
                                 ),
                               ),
+                            // Units Count & Project Type Badge on bottom of cover
+                            Positioned(
+                              bottom: 8,
+                              left: 8,
+                              right: 8,
+                              child: Row(
+                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                children: [
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                                    decoration: BoxDecoration(
+                                      color: Colors.black.withValues(alpha: 0.72),
+                                      borderRadius: BorderRadius.circular(4),
+                                    ),
+                                    child: Text(
+                                      proj.projectTypeLabel,
+                                      style: GoogleFonts.inter(
+                                        fontSize: 9,
+                                        fontWeight: FontWeight.w600,
+                                        color: Colors.white,
+                                      ),
+                                    ),
+                                  ),
+                                  if (proj.totalUnitsPosted > 0)
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                                      decoration: BoxDecoration(
+                                        color: AppColors.secondaryGreen,
+                                        borderRadius: BorderRadius.circular(4),
+                                      ),
+                                      child: Text(
+                                        '${proj.totalUnitsPosted} ${proj.totalUnitsPosted == 1 ? 'Unit' : 'Units'} Available',
+                                        style: GoogleFonts.inter(
+                                          fontSize: 9,
+                                          fontWeight: FontWeight.bold,
+                                          color: Colors.white,
+                                        ),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
                           ],
                         ),
                         Expanded(
@@ -955,7 +997,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                       child: Text(
                                         proj.priceStarting,
                                         style: GoogleFonts.inter(
-                                          fontSize: 15,
+                                          fontSize: 14.5,
                                           fontWeight: FontWeight.w800,
                                           color: AppColors.primaryGreen,
                                         ),
@@ -963,20 +1005,22 @@ class _HomeScreenState extends State<HomeScreen> {
                                         overflow: TextOverflow.ellipsis,
                                       ),
                                     ),
-                                    const SizedBox(width: 8),
-                                    Text(
-                                      proj.configurationsText,
-                                      style: GoogleFonts.inter(
-                                        fontSize: 10.5,
-                                        fontWeight: FontWeight.w600,
-                                        color: AppColors.secondaryText,
+                                    const SizedBox(width: 6),
+                                    Flexible(
+                                      child: Text(
+                                        proj.configurationsText,
+                                        style: GoogleFonts.inter(
+                                          fontSize: 10.5,
+                                          fontWeight: FontWeight.w600,
+                                          color: AppColors.secondaryText,
+                                        ),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
                                       ),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
                                     ),
                                   ],
                                 ),
-                                const SizedBox(height: 4),
+                                const SizedBox(height: 3),
                                 Text(
                                   proj.name,
                                   style: GoogleFonts.inter(
@@ -987,7 +1031,6 @@ class _HomeScreenState extends State<HomeScreen> {
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                 ),
-                                const SizedBox(height: 2),
                                 Row(
                                   children: [
                                     const Icon(
@@ -1008,6 +1051,47 @@ class _HomeScreenState extends State<HomeScreen> {
                                       ),
                                     ),
                                   ],
+                                ),
+                                Container(
+                                  padding: const EdgeInsets.only(top: 6),
+                                  decoration: const BoxDecoration(
+                                    border: Border(top: BorderSide(color: AppColors.borderGrey)),
+                                  ),
+                                  child: Row(
+                                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                    children: [
+                                      Text(
+                                        proj.pricePerSqFt > 0
+                                            ? '₹ ${proj.pricePerSqFt.toInt()}/sq.ft'
+                                            : (proj.totalUnits > 0
+                                                ? '${proj.totalUnits} Planned Units'
+                                                : proj.formattedPossession),
+                                        style: GoogleFonts.inter(
+                                          fontSize: 10.5,
+                                          fontWeight: FontWeight.w600,
+                                          color: AppColors.primaryText,
+                                        ),
+                                      ),
+                                      Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Text(
+                                            proj.totalUnitsPosted > 0 ? 'View Units' : 'Inspect',
+                                            style: GoogleFonts.inter(
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.bold,
+                                              color: AppColors.primaryGreen,
+                                            ),
+                                          ),
+                                          const Icon(
+                                            Icons.arrow_forward_rounded,
+                                            size: 13,
+                                            color: AppColors.primaryGreen,
+                                          ),
+                                        ],
+                                      ),
+                                    ],
+                                  ),
                                 ),
                               ],
                             ),

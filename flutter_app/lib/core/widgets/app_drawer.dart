@@ -250,23 +250,6 @@ class AppDrawer extends StatelessWidget {
                     context,
                     icon: Icons.apartment_rounded,
                     title: 'Projects',
-                    subtitle: 'New & Ongoing Township Developments',
-                    badge: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                      decoration: BoxDecoration(
-                        color: AppColors.lightGreen,
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: AppColors.primaryGreen.withOpacity(0.3)),
-                      ),
-                      child: Text(
-                        '${propProv.projects.isNotEmpty ? propProv.projects.length : 4} Live',
-                        style: GoogleFonts.inter(
-                          fontSize: 10,
-                          fontWeight: FontWeight.bold,
-                          color: AppColors.primaryGreen,
-                        ),
-                      ),
-                    ),
                     onTap: () {
                       Navigator.pop(context);
                       Navigator.push(

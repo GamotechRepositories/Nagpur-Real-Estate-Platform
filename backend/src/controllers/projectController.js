@@ -5,18 +5,45 @@ const Builder = require('../models/Builder');
 const slugify = require('slugify');
 const { sendSuccess, sendError } = require('../utils/response');
 
+const STAFF_ROLES = new Set([
+  'SUPER_ADMIN',
+  'ADMIN',
+  'OPERATIONS_ADMIN',
+  'MODERATOR',
+  'CRM_MANAGER',
+  'CONTENT_EDITOR',
+  'STAFF',
+]);
+
+const sanitizeProjectUnitForCaller = (unit, isStaff) => {
+  if (isStaff) return unit;
+  const copy = { ...unit };
+  delete copy.clientSellerDetails;
+  delete copy.externalSourceDetails;
+  if (copy.documents) {
+    copy.documentVerificationSummary = {
+      propertyTaxReceipt: copy.documents?.propertyTaxReceipt?.status || 'MISSING',
+      electricityBill: copy.documents?.electricityBill?.status || 'MISSING',
+      surveyPropertyCard: copy.documents?.surveyPropertyCard?.status || 'MISSING',
+    };
+    delete copy.documents;
+  }
+  return copy;
+};
+
 /**
  * Get Projects in Nagpur (with real-time property inventory counts)
  */
 const getProjects = async (req, res, next) => {
   try {
     const { locality, status, featured, all, page = 1, limit = 50 } = req.query;
+    const isStaff = req.user && STAFF_ROLES.has(req.user.role);
     const pageNumber = Math.max(1, parseInt(page, 10) || 1);
     const pageSize = Math.min(100, Math.max(1, parseInt(limit, 10) || 50));
     const skip = (pageNumber - 1) * pageSize;
 
     const filter = {};
-    if (all !== 'true') {
+    if (all !== 'true' || !isStaff) {
       filter.isPublished = true;
     }
     if (locality) filter.localityName = { $regex: new RegExp(locality, 'i') };
@@ -36,7 +63,10 @@ const getProjects = async (req, res, next) => {
     // Attach inventory counts to each project
     const enrichedProjects = await Promise.all(
       projects.map(async (p) => {
-        const unitCount = await Property.countDocuments({ project: p._id });
+        const publicCountFilter = isStaff
+          ? { project: p._id }
+          : { project: p._id, status: { $in: ['LIVE', 'SOLD'] } };
+        const unitCount = await Property.countDocuments(publicCountFilter);
         const liveUnitCount = await Property.countDocuments({ project: p._id, status: 'LIVE' });
         return {
           ...p,
@@ -63,6 +93,7 @@ const getProjects = async (req, res, next) => {
 const getProjectBySlug = async (req, res, next) => {
   try {
     const { slug } = req.params;
+    const isStaff = req.user && STAFF_ROLES.has(req.user.role);
     const isId = mongoose.Types.ObjectId.isValid(slug);
     const query = isId ? { $or: [{ _id: slug }, { slug }] } : { slug };
 
@@ -72,13 +103,19 @@ const getProjectBySlug = async (req, res, next) => {
       return sendError(res, 'Project not found', 'NOT_FOUND', {}, 404);
     }
 
+    const unitFilter = isStaff
+      ? { project: project._id }
+      : { project: project._id, status: { $in: ['LIVE', 'SOLD'] } };
+
     // Fetch all properties/units belonging to this project
-    const properties = await Property.find({ project: project._id })
+    const rawProperties = await Property.find(unitFilter)
       .populate('owner', 'name phone email role')
       .populate('assignedAgent', 'name phone email avatar')
       .populate('assignedAgents', 'name phone email avatar')
       .sort({ createdAt: -1 })
       .lean();
+
+    const properties = rawProperties.map((u) => sanitizeProjectUnitForCaller(u, isStaff));
 
     const projectObj = project.toObject();
     projectObj.properties = properties;
@@ -99,6 +136,7 @@ const getProjectBySlug = async (req, res, next) => {
 const getProjectProperties = async (req, res, next) => {
   try {
     const { id } = req.params;
+    const isStaff = req.user && STAFF_ROLES.has(req.user.role);
     const isId = mongoose.Types.ObjectId.isValid(id);
     const query = isId ? { $or: [{ _id: id }, { slug: id }] } : { slug: id };
 
@@ -107,13 +145,18 @@ const getProjectProperties = async (req, res, next) => {
       return sendError(res, 'Project not found', 'NOT_FOUND', {}, 404);
     }
 
-    const properties = await Property.find({ project: project._id })
+    const unitFilter = isStaff
+      ? { project: project._id }
+      : { project: project._id, status: { $in: ['LIVE', 'SOLD'] } };
+
+    const rawProperties = await Property.find(unitFilter)
       .populate('owner', 'name phone email role')
       .populate('assignedAgent', 'name phone email avatar')
       .populate('assignedAgents', 'name phone email avatar')
       .sort({ createdAt: -1 })
       .lean();
 
+    const properties = rawProperties.map((u) => sanitizeProjectUnitForCaller(u, isStaff));
     return sendSuccess(res, 'Project properties retrieved successfully', properties);
   } catch (error) {
     next(error);

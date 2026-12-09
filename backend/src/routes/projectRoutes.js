@@ -1,14 +1,14 @@
 const express = require('express');
 const router = express.Router();
 const projectController = require('../controllers/projectController');
-const { authenticate } = require('../middleware/authMiddleware');
-const { authorize, requirePermission } = require('../middleware/rbacMiddleware');
-const { ROLES, PERMISSIONS } = require('../constants');
+const { authenticate, optionalAuth } = require('../middleware/authMiddleware');
+const { requirePermission } = require('../middleware/rbacMiddleware');
+const { PERMISSIONS } = require('../constants');
 
-// Public
-router.get('/', projectController.getProjects);
-router.get('/:slug', projectController.getProjectBySlug);
-router.get('/:id/properties', projectController.getProjectProperties);
+// Public (with optionalAuth so staff receives full unit verification details)
+router.get('/', optionalAuth, projectController.getProjects);
+router.get('/:slug', optionalAuth, projectController.getProjectBySlug);
+router.get('/:id/properties', optionalAuth, projectController.getProjectProperties);
 
 // Admin & Content Editors
 router.post('/', authenticate, requirePermission(PERMISSIONS.PROJECTS_MANAGE, PERMISSIONS.CONTENT_MANAGE), projectController.createOrUpdateProject);

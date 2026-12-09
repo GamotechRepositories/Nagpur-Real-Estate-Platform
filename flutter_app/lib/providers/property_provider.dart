@@ -308,5 +308,16 @@ class PropertyProvider with ChangeNotifier {
       return [];
     }
   }
+
+  Future<ProjectModel?> fetchProjectDetails(String idOrSlug) async {
+    try {
+      final res = await ApiClient().dio.get('/projects/$idOrSlug');
+      final data = res.data?['data'];
+      if (data is Map) {
+        return ProjectModel.fromJson(Map<String, dynamic>.from(data));
+      }
+    } catch (_) {}
+    return null;
+  }
 }
 
