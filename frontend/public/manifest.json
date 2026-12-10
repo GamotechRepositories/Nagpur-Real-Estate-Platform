@@ -1,0 +1,23 @@
+{
+  "name": "Zameen Par — Nagpur Real Estate Platform",
+  "short_name": "Zameen Par",
+  "description": "Har Property Zameen Par — Verified residential, commercial & land advisory platform across Nagpur.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#FFFFFF",
+  "theme_color": "#FF792B",
+  "icons": [
+    {
+      "src": "/images/app-icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/app-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

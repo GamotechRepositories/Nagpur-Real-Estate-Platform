@@ -5,11 +5,14 @@ import LanguageDetector from 'i18next-browser-languagedetector';
 import enTranslation from './en/translation.json';
 import hiTranslation from './hi/translation.json';
 import mrTranslation from './mr/translation.json';
+import enLanding from './en/landing.json';
+import hiLanding from './hi/landing.json';
+import mrLanding from './mr/landing.json';
 
 const resources = {
-  en: { translation: enTranslation },
-  hi: { translation: hiTranslation },
-  mr: { translation: mrTranslation },
+  en: { translation: { ...enTranslation, landing: enLanding } },
+  hi: { translation: { ...hiTranslation, landing: hiLanding } },
+  mr: { translation: { ...mrTranslation, landing: mrLanding } },
 };
 
 i18n

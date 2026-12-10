@@ -1,0 +1,162 @@
+{
+  "nav": {
+    "overview": "Overview",
+    "features": "Platform Highlights",
+    "app": "Mobile App",
+    "whyUs": "Why Zameen Par",
+    "contact": "Contact Us",
+    "installApp": "Install App",
+    "whatsapp": "WhatsApp",
+    "language": "Language"
+  },
+  "hero": {
+    "badge": "Nagpur's Verified Real Estate Platform",
+    "titlePrefix": "Har Property Verified,",
+    "titleHighlight": "Har Deal Transparent.",
+    "subtitle": "Explore verified residential flats, commercial spaces, and classified plots across Nagpur on the Zameen Par mobile app — backed by mandatory 7-day compliance verification and direct advisory.",
+    "installCta": "Install App",
+    "whatsappCta": "WhatsApp Us",
+    "contactCta": "Contact Us",
+    "stats": {
+      "verificationValue": "7-Day Review",
+      "verificationLabel": "Mandatory Property Verification",
+      "docsValue": "3 Key Docs",
+      "docsLabel": "Tax Receipt, Bill & Survey Card",
+      "langsValue": "EN • हिं • मर",
+      "langsLabel": "Multilingual Mobile Experience"
+    },
+    "preview": {
+      "eyebrow": "Inside the Zameen Par App",
+      "title": "Everything Nagpur Property Needs, Verified First",
+      "item1Title": "Buy, Rent & Land Clarity",
+      "item1Desc": "Dedicated Residential, Commercial & Agriculture land categories with Sq.Ft area standards.",
+      "item2Title": "7-Day Verification Shield",
+      "item2Desc": "Every Company-Owned and External Source listing is screened for essential documentation.",
+      "item3Title": "Direct Nagpur Desk",
+      "item3Desc": "Speak directly with verified local representatives or connect instantly via WhatsApp."
+    }
+  },
+  "features": {
+    "eyebrow": "Platform Overview",
+    "title": "Built for Clarity & Trust in Nagpur Real Estate",
+    "subtitle": "Zameen Par removes unverified clutter by focusing on documented properties, transparent categories, and instant human support.",
+    "cards": {
+      "categoriesTitle": "Residential, Commercial & Land",
+      "categoriesDesc": "Structured browsing for Buy, Rent, and Land parcels across Commercial, Residential, and Agriculture classifications measured in Sq.Ft.",
+      "verificationTitle": "7-Day Mandatory Verification",
+      "verificationDesc": "Every submitted property undergoes a strict 7-day compliance inspection covering both company-owned and external-source listings.",
+      "documentsTitle": "Mandatory Document Screening",
+      "documentsDesc": "Listings require Property Tax Receipt, Electricity Bill, and Survey / Property Card records before approval to go live.",
+      "languageTitle": "English, Hindi & Marathi",
+      "languageDesc": "Switch seamlessly between English, Hindi, and Marathi in our mobile app for effortless access by owners, buyers, and agents."
+    }
+  },
+  "appSection": {
+    "eyebrow": "Official Mobile Application",
+    "title": "Carry Verified Nagpur Properties in Your Pocket",
+    "subtitle": "Install the Zameen Par app to inspect vetted projects, track document verification, view unit details, and schedule site visits from anywhere in Nagpur.",
+    "bullets": [
+      "Browse MahaRERA-conscious residential projects & gated townships",
+      "Submit properties with Property Tax Receipt, Electricity Bill & Survey Card",
+      "Direct WhatsApp & Nagpur Helpdesk assistance with zero guesswork",
+      "Smooth performance in English, Hindi, and Marathi"
+    ],
+    "installPrimary": "Install App Now",
+    "whatsappSecondary": "Chat on WhatsApp",
+    "corridorsLabel": "Key Nagpur Corridors Covered",
+    "phoneMock": {
+      "brand": "ZAMEEN PAR",
+      "sub": "Har Property Zameen Par • Nagpur",
+      "pill1": "7-Day Verified",
+      "pill2": "Nagpur Projects",
+      "cardTitle": "Township & Verified Units",
+      "cardMeta": "Wardha Road • Dharampeth • Besa",
+      "cardAction": "Verified Specs, Docs & Direct Desk"
+    }
+  },
+  "whyUs": {
+    "eyebrow": "Advisory Standards",
+    "title": "Why Families & Investors Trust Zameen Par",
+    "subtitle": "Every step from documentation check to site visit scheduling follows transparent standards tailored for Nagpur.",
+    "pillars": {
+      "p1Title": "Document-First Screening",
+      "p1Desc": "Property Tax Receipt, Electricity Bill, and Survey / Property Card checks reduce risk before buyers ever visit.",
+      "p2Title": "Company & External Accountability",
+      "p2Desc": "Clear segregation of company-owned inventory and external-source properties under uniform review rules.",
+      "p3Title": "Verified Developer Projects",
+      "p3Desc": "Explore structured Nagpur developments with unit configurations, carpet areas, and approval specs.",
+      "p4Title": "Instant WhatsApp & Desk Support",
+      "p4Desc": "No endless ticket loops — connect directly with our Civil Lines, Nagpur team via form, phone, or WhatsApp."
+    }
+  },
+  "contact": {
+    "eyebrow": "Get in Touch",
+    "title": "Contact Our Nagpur Property Desk",
+    "subtitle": "Have a question about buying, renting, land verification, or installing the Zameen Par mobile app? Send us a message or reach out on WhatsApp.",
+    "directTitle": "Direct Advisory & Support",
+    "directSubtitle": "Reach our Civil Lines, Nagpur office directly or start an instant WhatsApp conversation.",
+    "officeLabel": "Nagpur Office",
+    "phoneLabel": "Phone Desk",
+    "emailLabel": "Email Support",
+    "hoursLabel": "Working Hours",
+    "whatsappBtn": "Chat on WhatsApp Now",
+    "callBtn": "Call Nagpur Desk",
+    "form": {
+      "title": "Send Us an Inquiry",
+      "fullName": "Full Name *",
+      "fullNamePlaceholder": "Enter your full name",
+      "phone": "10-Digit Mobile Number *",
+      "phonePlaceholder": "e.g. 9823000000",
+      "email": "Email Address (Optional)",
+      "emailPlaceholder": "you@example.com",
+      "interestType": "How can we help?",
+      "locality": "Preferred Locality in Nagpur (Optional)",
+      "localityPlaceholder": "e.g. Dharampeth, Wardha Road, Besa",
+      "message": "Your Requirement / Message *",
+      "messagePlaceholder": "Tell us what information or assistance you need...",
+      "submit": "Send Inquiry",
+      "submitting": "Submitting...",
+      "successTitle": "Thank You! Inquiry Received",
+      "successHint": "Our Nagpur advisory desk has received your request and will get in touch shortly.",
+      "continueWhatsapp": "Continue on WhatsApp",
+      "sendAnother": "Send Another Message",
+      "errors": {
+        "nameRequired": "Please enter your full name (at least 2 characters).",
+        "phoneInvalid": "Please enter a valid 10-digit Indian mobile number.",
+        "emailInvalid": "Please enter a valid email address.",
+        "messageRequired": "Please enter your message (at least 3 characters).",
+        "submitFailed": "Could not reach the server right now. Please connect with us directly on WhatsApp below."
+      }
+    },
+    "topics": {
+      "buying": "Buying Property",
+      "renting": "Renting / Leasing",
+      "land": "Plot / Land Inquiry",
+      "commercial": "Commercial Space",
+      "selling": "List / Verify Property",
+      "general": "App & General Support"
+    }
+  },
+  "installModal": {
+    "eyebrow": "Mobile & Web App",
+    "title": "Install the Zameen Par App",
+    "subtitle": "Access verified Nagpur flats, plots, projects, 7-day verification tracking, and direct advisor support from your phone.",
+    "alreadyInstalled": "Zameen Par is already installed on your device. You can also request the latest Android APK build directly via WhatsApp.",
+    "oneTapInstall": "Install Now in Browser",
+    "androidTitle": "Android Chrome",
+    "androidSteps": "Tap the browser menu (⋮) in the top right and select \"Install app\" or \"Add to Home screen\".",
+    "iosTitle": "iPhone / Safari",
+    "iosSteps": "Tap the Share icon at the bottom of Safari and choose \"Add to Home Screen\".",
+    "apkHint": "Need the direct Android APK or installation help from our Nagpur support team?",
+    "downloadApk": "Download Android APK",
+    "requestWhatsapp": "Get App Link on WhatsApp"
+  },
+  "footer": {
+    "description": "Zameen Par is Nagpur's informative real estate platform connecting homebuyers, landowners, and investors with verified documentation and direct local guidance.",
+    "sectionsTitle": "Page Sections",
+    "deskTitle": "Nagpur Helpdesk",
+    "privacy": "Privacy Policy (Draft)",
+    "terms": "Terms & Conditions (Draft)",
+    "rights": "Zameen Par. All rights reserved."
+  }
+}

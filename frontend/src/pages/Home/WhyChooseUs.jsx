@@ -1,60 +1,83 @@
 import React from 'react';
-import { ShieldCheck, Compass, Users, Scale } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
+import { FileCheck2, Building, Layers, Headphones } from 'lucide-react';
 
 const WhyChooseUs = () => {
+  const { t } = useTranslation();
+
   const pillars = [
     {
-      icon: ShieldCheck,
-      title: 'MahaRERA & Sanctions Vetted',
-      desc: 'Every project, apartment tower, and plotted enclave undergoes independent validation against state regulatory records and NMRDA development plans.',
+      icon: FileCheck2,
+      title: t('landing.whyUs.pillars.p1Title', 'Document-First Screening'),
+      desc: t(
+        'landing.whyUs.pillars.p1Desc',
+        'Property Tax Receipt, Electricity Bill, and Survey / Property Card checks reduce risk before buyers ever visit.'
+      ),
     },
     {
-      icon: Compass,
-      title: 'Hyperlocal Nagpur Precision',
-      desc: 'Unmatched micro-market command across Civil Lines, Dharampeth, Ramdaspeth, Wardha Road, and emerging logistics corridors.',
+      icon: Building,
+      title: t('landing.whyUs.pillars.p2Title', 'Company & External Accountability'),
+      desc: t(
+        'landing.whyUs.pillars.p2Desc',
+        'Clear segregation of company-owned inventory and external-source properties under uniform review rules.'
+      ),
     },
     {
-      icon: Users,
-      title: 'Direct Principal Access',
-      desc: 'Transparent engagement connecting discerning buyers directly with verified asset owners and credentialed advisory agents without intermediary friction.',
+      icon: Layers,
+      title: t('landing.whyUs.pillars.p3Title', 'Verified Developer Projects'),
+      desc: t(
+        'landing.whyUs.pillars.p3Desc',
+        'Explore structured Nagpur developments with unit configurations, carpet areas, and approval specs.'
+      ),
     },
     {
-      icon: Scale,
-      title: 'Institutional Title Scrutiny',
-      desc: 'Structured legal diligence covering Satbara 7/12 land abstracts, non-agricultural sanctions, and encumbrance certifications in Nagpur registries.',
+      icon: Headphones,
+      title: t('landing.whyUs.pillars.p4Title', 'Instant WhatsApp & Desk Support'),
+      desc: t(
+        'landing.whyUs.pillars.p4Desc',
+        'No endless ticket loops — connect directly with our Civil Lines, Nagpur team via form, phone, or WhatsApp.'
+      ),
     },
   ];
 
   return (
-    <section className="py-24 bg-ivory-light border-t border-beige">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="text-center max-w-2xl mx-auto mb-16">
-          <div className="inline-flex items-center space-x-1.5 text-[10px] font-semibold uppercase tracking-luxury text-gold border border-gold/40 px-3.5 py-1 bg-white mb-3">
-            <span>The Institutional Advantage</span>
-          </div>
-          <h2 className="font-serif text-3xl sm:text-4xl text-navy font-normal tracking-tight">
-            Distinction in Real Estate Advisory
+    <section id="why-us" className="py-14 sm:py-20 bg-[#F7F7F7] border-b border-[#E6E6E6]">
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="text-center max-w-2xl mx-auto mb-10 sm:mb-12">
+          <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#4B8708]">
+            {t('landing.whyUs.eyebrow', 'Advisory Standards')}
+          </p>
+          <h2 className="font-serif text-2xl sm:text-4xl font-bold text-[#242424] mt-2 leading-tight">
+            {t('landing.whyUs.title', 'Why Families & Investors Trust Zameen Par')}
           </h2>
-          <p className="text-xs sm:text-sm text-charcoal-muted mt-3 font-sans leading-relaxed">
-            Nagpur Estates establishes benchmark data integrity, regulatory compliance, and architectural connoisseurship for the Vidarbha region.
+          <p className="text-sm sm:text-base text-[#666666] mt-3 leading-relaxed">
+            {t(
+              'landing.whyUs.subtitle',
+              'Every step from documentation check to site visit scheduling follows transparent standards tailored for Nagpur.'
+            )}
           </p>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8">
-          {pillars.map((p, idx) => (
-            <div
-              key={idx}
-              className="bg-white p-8 border border-beige hover:border-gold transition-colors duration-300 shadow-subtle flex flex-col justify-between"
-            >
-              <div>
-                <div className="w-12 h-12 border border-beige flex items-center justify-center mb-6 bg-ivory text-gold">
-                  <p.icon className="w-5 h-5 stroke-[1.5]" />
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-5 sm:gap-6">
+          {pillars.map((pillar, idx) => {
+            const Icon = pillar.icon;
+            return (
+              <div
+                key={idx}
+                className="bg-white rounded-2xl p-6 border border-[#E6E6E6] shadow-sm flex items-start gap-4 hover:border-[#FF792B]/60 transition-colors"
+              >
+                <div className="w-11 h-11 rounded-xl bg-[#F1F8EB] border border-[#4B8708]/30 text-[#4B8708] flex items-center justify-center shrink-0">
+                  <Icon className="w-5 h-5" />
                 </div>
-                <h3 className="font-serif text-lg font-normal text-navy mb-3">{p.title}</h3>
-                <p className="text-xs text-charcoal-light leading-relaxed font-sans">{p.desc}</p>
+                <div className="space-y-1.5">
+                  <h3 className="font-serif text-lg font-bold text-[#242424] leading-snug">
+                    {pillar.title}
+                  </h3>
+                  <p className="text-sm text-[#666666] leading-relaxed">{pillar.desc}</p>
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </div>
     </section>

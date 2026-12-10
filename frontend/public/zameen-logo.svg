@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 110" fill="none">
+  <rect width="360" height="110" rx="12" fill="#FFFFFF" />
+  <path
+    d="M34 45L68 14L81 26V18H93V36L102 45L96 52L91 47V81H45V47L40 52L34 45Z"
+    fill="#FF792B"
+  />
+  <path
+    d="M45 55L79 38L63 63L91 55V62L55 72L71 48L45 61V55Z"
+    fill="#FFFFFF"
+    stroke="#4B8708"
+    stroke-width="2"
+    stroke-linejoin="round"
+  />
+  <text
+    x="118"
+    y="56"
+    fill="#FF792B"
+    font-family="Inter, Arial, sans-serif"
+    font-size="36"
+    font-weight="900"
+    letter-spacing="1.5"
+  >
+    ZAMEEN
+  </text>
+  <rect x="118" y="65" width="166" height="24" rx="12" fill="#FFFFFF" stroke="#4B8708" stroke-width="2" />
+  <text
+    x="128"
+    y="81"
+    fill="#4B8708"
+    font-family="Inter, Arial, sans-serif"
+    font-size="11.5"
+    font-weight="800"
+    letter-spacing="0.6"
+  >
+    HAR PROPERTY <tspan fill="#FF792B">ZAMEEN</tspan>
+  </text>
+  <text
+    x="291"
+    y="91"
+    fill="#FF792B"
+    font-family="Georgia, serif"
+    font-size="28"
+    font-style="italic"
+    font-weight="700"
+  >
+    Par
+  </text>
+</svg>

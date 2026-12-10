@@ -5,9 +5,9 @@
 @layer base {
   html {
     scroll-behavior: smooth;
-    background-color: #F7F4ED;
-    color: #252525;
-    overflow-x: hidden;
+    background-color: #FFFFFF;
+    color: #242424;
+    overflow-x: clip;
     max-width: 100%;
     width: 100%;
   }
@@ -15,7 +15,7 @@
   body {
     font-family: 'Inter', system-ui, -apple-system, sans-serif;
     letter-spacing: -0.01em;
-    overflow-x: hidden;
+    overflow-x: clip;
     max-width: 100%;
     width: 100%;
   }
@@ -41,14 +41,14 @@
 }
 
 ::-webkit-scrollbar-track {
-  background: #F7F4ED;
+  background: #F7F7F7;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #DCD5C8;
+  background: #D4D4D4;
   border-radius: 3px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #B89A65;
+  background: #FF792B;
 }
